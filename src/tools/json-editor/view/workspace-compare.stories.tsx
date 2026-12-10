@@ -54,7 +54,7 @@ export const SummaryAndHighlightsFollowTheText = meta.story({
     await expect(canvas.getByText("1 changed")).toBeVisible();
     const leftMarks = canvas.getByRole("list", { name: `${LEFT} highlights` });
     const rightMarks = canvas.getByRole("list", { name: `${RIGHT} highlights` });
-    await expect(leftMarks).toHaveTextContent("diff-removed: b");
+    await waitFor(() => expect(leftMarks).toHaveTextContent("diff-removed: b"));
     await expect(leftMarks).toHaveTextContent("diff-changed: a");
     await expect(rightMarks).toHaveTextContent("diff-added: c");
     await expect(rightMarks).toHaveTextContent("diff-changed: a");
@@ -121,5 +121,38 @@ export const TurningCompareOffKeepsBothPanels = meta.story({
     await expect(canvas.getByRole("textbox", { name: LEFT })).toBeVisible();
     await expect(canvas.getByRole("switch", { name: "Split view" })).toBeChecked();
     await expect(canvas.getByRole("list", { name: `${LEFT} highlights` })).toBeEmptyDOMElement();
+  },
+});
+
+export const QuickTreeSwitchAfterTypingNeverShowsStaleHighlights = meta.story({
+  // A long debounce, so the quick switch is quick however slow the test runner is.
+  args: { compareDelayMs: 2000 },
+  play: async ({ canvas, userEvent }) => {
+    await enterBoth(canvas, userEvent, '{"a":1,"b":2}', '{"a":2,"b":2}');
+    const leftMarks = canvas.getByRole("list", { name: `${LEFT} highlights` });
+    const rightMarks = canvas.getByRole("list", { name: `${RIGHT} highlights` });
+    await waitFor(() => expect(rightMarks).toHaveTextContent("diff-changed: a"), { timeout: 5000 });
+
+    // Type in the right panel as text, then go back to tree before the 300 ms debounce settles.
+    await userEvent.click(
+      within(canvas.getByRole("radiogroup", { name: "Right editor mode" })).getByRole("radio", { name: "Text" }),
+    );
+    const right = canvas.getByRole("textbox", { name: RIGHT });
+    await userEvent.clear(right);
+    await userEvent.paste('{"a":1,"b":3}');
+    await userEvent.click(
+      within(canvas.getByRole("radiogroup", { name: "Right editor mode" })).getByRole("radio", { name: "Tree" }),
+    );
+
+    // While the result is out of date nothing is highlighted: missing beats wrong.
+    await expect(right).toHaveAttribute("data-mode", "tree");
+    await expect(rightMarks).toBeEmptyDOMElement();
+    await expect(leftMarks).toBeEmptyDOMElement();
+
+    // Once it settles, both trees show the current result, on b rather than the old a.
+    await waitFor(() => expect(rightMarks).toHaveTextContent("diff-changed: b"), { timeout: 5000 });
+    await expect(rightMarks).not.toHaveTextContent("diff-changed: a");
+    await expect(leftMarks).toHaveTextContent("diff-changed: b");
+    await expect(leftMarks).not.toHaveTextContent("diff-changed: a");
   },
 });

@@ -8,6 +8,7 @@ import {
   type JSONEditorPropsOptional,
   type JSONParser,
 } from "vanilla-jsoneditor";
+import { syncDecorations } from "./decoration-sync";
 import "./editor-theme.css";
 
 export type JsonPath = string[];
@@ -56,6 +57,50 @@ function contentToText(content: Content): string {
   return stringify(content.json, null, TREE_INDENT) ?? "";
 }
 
+interface Latest {
+  text: string;
+  mode: EditorMode;
+  ariaLabel: string;
+  readOnly: boolean;
+  decorate: JsonEditorProps["decorate"];
+  onTextChange: (text: string) => void;
+  onModeChange: JsonEditorProps["onModeChange"];
+}
+
+function createEngine(
+  host: HTMLElement,
+  latest: { current: Latest },
+  editorText: { current: string },
+): Engine {
+  const current = latest.current;
+  editorText.current = current.text;
+  return createJSONEditor({
+    target: host,
+    props: {
+      content: { text: current.text },
+      mode: engineModes[current.mode],
+      readOnly: current.readOnly,
+      ariaLabel: current.ariaLabel,
+      parser: losslessParser,
+      askToFormat: false,
+      mainMenuBar: false,
+      navigationBar: false,
+      statusBar: true,
+      onClassName: (path) => latest.current.decorate?.(path.map(String)),
+      onChange: (content) => {
+        const next = contentToText(content);
+        editorText.current = next;
+        latest.current.onTextChange(next);
+      },
+      onChangeMode: (next) => {
+        if (next === Mode.text || next === Mode.tree) {
+          latest.current.onModeChange?.(next);
+        }
+      },
+    } satisfies JSONEditorPropsOptional,
+  });
+}
+
 export function JsonEditor({
   text,
   mode,
@@ -71,7 +116,7 @@ export function JsonEditor({
   const engine = useRef<Engine | null>(null);
   const editorText = useRef(text);
   const appliedDecorationKey = useRef(decorationKey);
-  const latest = useRef({
+  const latest = useRef<Latest>({
     text,
     mode,
     ariaLabel,
@@ -94,35 +139,11 @@ export function JsonEditor({
   });
 
   useEffect(() => {
-    const current = latest.current;
-    const props: JSONEditorPropsOptional = {
-      content: { text: current.text },
-      mode: engineModes[current.mode],
-      readOnly: current.readOnly,
-      ariaLabel: current.ariaLabel,
-      parser: losslessParser,
-      askToFormat: false,
-      mainMenuBar: false,
-      navigationBar: false,
-      statusBar: true,
-      onClassName: (path) => latest.current.decorate?.(path.map(String)),
-      onChange: (content) => {
-        const next = contentToText(content);
-        editorText.current = next;
-        latest.current.onTextChange(next);
-      },
-      onChangeMode: (next) => {
-        if (next === Mode.text || next === Mode.tree) {
-          latest.current.onModeChange?.(next);
-        }
-      },
-    };
-    const instance = createJSONEditor({ target: target.current!, props });
-    engine.current = instance;
-    editorText.current = current.text;
+    engine.current = createEngine(target.current!, latest, editorText);
     return () => {
+      const instance = engine.current;
       engine.current = null;
-      void instance.destroy();
+      void instance?.destroy();
     };
   }, []);
 
@@ -143,9 +164,24 @@ export function JsonEditor({
   useEffect(() => {
     if (appliedDecorationKey.current === decorationKey) return;
     appliedDecorationKey.current = decorationKey;
-    engine.current?.updateProps({
-      onClassName: (path) => latest.current.decorate?.(path.map(String)),
-    });
+    const instance = engine.current;
+    if (!instance) return;
+    void syncDecorations(
+      {
+        isTree: () => latest.current.mode === "tree",
+        isCurrent: () => engine.current === instance,
+        setClassName: (onClassName) => instance.updateProps({ onClassName }),
+        settle: () => instance.refresh(),
+        rebuild: async () => {
+          const host = target.current;
+          if (!host) return;
+          engine.current = null;
+          await instance.destroy();
+          if (target.current === host) engine.current = createEngine(host, latest, editorText);
+        },
+      },
+      (path) => latest.current.decorate?.(path),
+    );
   }, [decorationKey]);
 
   useImperativeHandle(ref, () => ({

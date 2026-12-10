@@ -30,6 +30,8 @@ export interface WorkspaceProps {
   runtime: WorkspaceRuntime;
   /** The editor engine. Injected so the engine loads only where it is used. */
   editor: ComponentType<JsonEditorProps>;
+  /** How long a text change waits before compare recomputes. */
+  compareDelayMs?: number;
 }
 
 const RECENT_LIMIT = 10;
@@ -38,7 +40,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function Workspace({ runtime, editor }: WorkspaceProps) {
+export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   const { tabsStore, ops, fileActions, files } = runtime;
   const queryClient = useQueryClient();
   const layout = useStore(tabsStore, (state) => state.layout);
@@ -58,7 +60,7 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
   const tab = layout.tabs.find((item) => item.id === layout.activeTabId);
   const side: PanelSide = focusedSide === "right" && tab?.right ? "right" : "left";
   const focused: PanelRef | null = tab ? { tabId: tab.id, side } : null;
-  const compare = useCompare(runtime, tab);
+  const compare = useCompare(runtime, tab, compareDelayMs);
   const focusedDocumentId = tab ? (side === "right" ? tab.right?.documentId : tab.left.documentId) : null;
 
   function refreshLibrary() {

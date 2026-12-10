@@ -14,7 +14,7 @@ import {
   type CompareState,
 } from "@/tools/json-editor/view/compare-controller";
 
-const RECOMPUTE_DELAY_MS = 300;
+export const RECOMPUTE_DELAY_MS = 300;
 
 type Decorate = (path: JsonPath) => string | undefined;
 type Targets = Record<PanelSide, JsonPath | null>;
@@ -53,15 +53,28 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-export function useCompare(runtime: WorkspaceRuntime, tab: TabLayout | undefined): CompareController {
+export function useCompare(
+  runtime: WorkspaceRuntime,
+  tab: TabLayout | undefined,
+  recomputeDelayMs: number = RECOMPUTE_DELAY_MS,
+): CompareController {
   const { tabsStore, documentsStore, ops } = runtime;
   const leftId = tab?.left.documentId;
   const rightId = tab?.right?.documentId;
-  const leftText = useStore(documentsStore, (s) => (leftId ? (s.documents[leftId]?.text ?? "") : ""));
-  const rightText = useStore(documentsStore, (s) => (rightId ? (s.documents[rightId]?.text ?? "") : ""));
   const enabled = Boolean(tab?.right && tab.compare);
+  // With compare off the selectors return a constant, so typing never re-renders the workspace from here.
+  const leftText = useStore(documentsStore, (s) =>
+    enabled && leftId ? (s.documents[leftId]?.text ?? "") : "",
+  );
+  const rightText = useStore(documentsStore, (s) =>
+    enabled && rightId ? (s.documents[rightId]?.text ?? "") : "",
+  );
   const texts = useMemo(() => ({ leftText, rightText }), [leftText, rightText]);
-  const settled = useDebouncedValue(texts, RECOMPUTE_DELAY_MS, `${tab?.id}:${leftId}:${rightId}`);
+  const debounced = useDebouncedValue(texts, recomputeDelayMs, `${tab?.id}:${leftId}:${rightId}:${enabled}`);
+  const settled = debounced.value;
+  // The summary and the highlights come from the text as it was a moment ago: until it settles
+  // the highlights are hidden, since none is better than ones that may point at the wrong nodes.
+  const stale = enabled && debounced.pending;
   const state = useMemo(() => deriveCompareState({ enabled, ...settled }), [enabled, settled]);
   const ordered = useMemo(
     () => (state.status === "ready" ? orderEntries(state.result.entries) : []),
@@ -123,13 +136,13 @@ export function useCompare(runtime: WorkspaceRuntime, tab: TabLayout | undefined
 
   const decorate = useMemo<CompareController["decorate"]>(
     () =>
-      state.status === "ready"
+      state.status === "ready" && !stale
         ? {
             left: (path) => diffClassName(state.leftIndex(path)),
             right: (path) => diffClassName(state.rightIndex(path)),
           }
         : { left: undefined, right: undefined },
-    [state],
+    [state, stale],
   );
 
   async function setEnabled(on: boolean) {
@@ -142,7 +155,7 @@ export function useCompare(runtime: WorkspaceRuntime, tab: TabLayout | undefined
     enabled,
     state,
     position,
-    decorationKey: decorationKeyOf(state),
+    decorationKey: stale ? 0 : decorationKeyOf(state),
     decorate,
     handles,
     setEnabled,
