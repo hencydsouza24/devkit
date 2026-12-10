@@ -2,9 +2,9 @@ import { Button as BaseButton } from "@base-ui/react/button";
 import type { ComponentProps } from "react";
 
 const variants = {
-  primary: "bg-accent text-accent-fg hover:opacity-90",
-  secondary: "border border-border bg-surface text-fg hover:bg-canvas",
-  ghost: "text-fg hover:bg-border/50",
+  primary: "border-accent bg-accent text-accent-fg hover:bg-rail-hover",
+  secondary: "border-rule bg-panel text-ink hover:bg-paper",
+  ghost: "border-transparent bg-transparent text-ink hover:bg-rule/50",
 } as const;
 
 export type ButtonVariant = keyof typeof variants;
@@ -20,7 +20,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <BaseButton
-      className={`inline-flex h-9 items-center justify-center rounded-control px-4 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-fg/40 disabled:pointer-events-none disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex h-9 items-center justify-center gap-2 rounded-control border px-4 text-sm font-medium transition-colors duration-100 ease-out disabled:pointer-events-none disabled:opacity-50 ${variants[variant]} ${className}`}
       {...props}
     />
   );

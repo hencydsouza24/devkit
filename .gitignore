@@ -25,3 +25,9 @@ dist-ssr
 
 *storybook.log
 storybook-static
+
+# impeccable scratch
+.impeccable/mocks/
+.impeccable/decision-payload.json
+.impeccable/build/
+.impeccable/review/
