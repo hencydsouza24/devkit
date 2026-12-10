@@ -12,6 +12,7 @@ import {
 } from "@/tools/json-editor/file-actions";
 import { createCompareOptionsStore, type CompareOptionsStore } from "@/tools/json-editor/compare-options";
 import { createSettingsStore, type SettingsStore } from "@/tools/json-editor/settings";
+import { createMergeUndoStore, type MergeUndoStore } from "@/tools/json-editor/store/merge-undo-store";
 import { startPersistence, type Persistence } from "@/tools/json-editor/store/persistence";
 import { createSaveHealthStore, type SaveHealthStore } from "@/tools/json-editor/store/save-health";
 import { createWorkspaceOps, type WorkspaceOps } from "@/tools/json-editor/workspace-ops";
@@ -35,6 +36,8 @@ export interface WorkspaceRuntime extends Persistence {
   settings: SettingsStore;
   /** The compare view and the text diff options, persisted. */
   compareOptions: CompareOptionsStore;
+  /** Undo history of text merges, per tab. */
+  mergeUndo: MergeUndoStore;
   /** Which documents the library failed to save; the UI shows a notice while any do. */
   saveHealth: SaveHealthStore;
   persistent: boolean;
@@ -69,6 +72,7 @@ export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRunti
     files,
     settings,
     compareOptions,
+    mergeUndo: createMergeUndoStore(persistence.tabsStore),
     saveHealth,
     persistent,
     ops,

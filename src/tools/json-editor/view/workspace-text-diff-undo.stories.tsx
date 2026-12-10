@@ -1,4 +1,4 @@
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "../../../../.storybook/preview";
 import { Harness } from "./workspace-story-harness";
 import { getRuntime, resetHarness } from "./workspace-story-support";
@@ -123,5 +123,56 @@ export const AFailingSaveIsReportedNotThrown = meta.story({
     } finally {
       window.removeEventListener("unhandledrejection", onRejection);
     }
+  },
+});
+
+async function mergeOnce(canvas: Canvas, userEvent: Parameters<typeof enterBoth>[1]) {
+  await enterBoth(canvas, userEvent, THREE_CHANGES.left, THREE_CHANGES.right);
+  await showTextView(canvas, userEvent);
+  await expect(await canvas.findByText("3 changed")).toBeVisible();
+  await userEvent.click(await arrow(canvas, "Copy change to right", 0));
+  await waitFor(() => expect(documentTexts().right).toBe("a\nb\nc\nD\ne\nF\ng"));
+  await expect(await canvas.findByRole("button", { name: "Undo merge: restore right text" })).toBeVisible();
+}
+
+export const UndoSurvivesSwitchingToAnotherTabAndBack = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await mergeOnce(canvas, userEvent);
+    const runtime = getRuntime()!;
+    const firstTab = runtime.tabsStore.getState().layout.tabs[0]!.id;
+
+    await runtime.ops.newTab();
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Text differences" })).not.toBeInTheDocument());
+    await expect(canvas.queryByRole("button", { name: /^Undo merge/ })).not.toBeInTheDocument();
+    runtime.tabsStore.getState().activateTab(firstTab);
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Undo merge: restore right text" }));
+    await waitFor(() => expect(documentTexts().right).toBe(THREE_CHANGES.right));
+    await expect(documentTexts().left).toBe(THREE_CHANGES.left);
+  },
+});
+
+export const UndoSurvivesFlippingToDataAndBack = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await mergeOnce(canvas, userEvent);
+    const views = canvas.getByRole("radiogroup", { name: "Compare view" });
+    await userEvent.click(within(views).getByRole("radio", { name: "Data" }));
+    await waitFor(() => expect(canvas.queryByRole("region", { name: "Text differences" })).not.toBeInTheDocument());
+    await showTextView(canvas, userEvent);
+
+    await userEvent.click(await canvas.findByRole("button", { name: "Undo merge: restore right text" }));
+    await waitFor(() => expect(documentTexts().right).toBe(THREE_CHANGES.right));
+  },
+});
+
+export const TurningCompareOffClearsTheUndo = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    await mergeOnce(canvas, userEvent);
+    await userEvent.click(canvas.getByRole("switch", { name: "Compare" }));
+    await waitFor(() => expect(canvas.queryByRole("radiogroup", { name: "Compare view" })).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("switch", { name: "Compare" }));
+    await showTextView(canvas, userEvent);
+    await expect(canvas.queryByRole("button", { name: /^Undo merge/ })).not.toBeInTheDocument();
+    await expect(documentTexts().right).toBe("a\nb\nc\nD\ne\nF\ng");
   },
 });

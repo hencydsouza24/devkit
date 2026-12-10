@@ -5,7 +5,7 @@ import type { CompareOptions } from "@/tools/json-editor/compare-options";
 import type { CollapsedRow, DiffRow, TextDiffOptions } from "@/tools/json-editor/logic/text-diff";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { TextDiffTab } from "@/tools/json-editor/view/use-compare-view";
-import { planUndo, pushMergeUndo, type MergeUndoEntry } from "@/tools/json-editor/view/merge-undo";
+import type { MergeUndoEntry } from "@/tools/json-editor/view/merge-undo";
 import {
   canWrap,
   deriveTextDiffState,
@@ -58,7 +58,7 @@ export function useTextDiff(
   tab: TextDiffTab,
   recomputeDelayMs: number = RECOMPUTE_DELAY_MS,
 ): TextDiffController {
-  const { documentsStore, compareOptions } = runtime;
+  const { documentsStore, compareOptions, mergeUndo } = runtime;
   const leftId = tab.left.documentId;
   const rightId = tab.right.documentId;
   const options = useStore(compareOptions, (s) => s.options);
@@ -94,8 +94,8 @@ export function useTextDiff(
     setCursor({ ...own, expanded: new Set(own.expanded).add(firstRowIndex) });
   }
 
-  // Reset with the hook: leaving the text view, compare, or the tab drops the undo history.
-  const [undoStack, setUndoStack] = useState<MergeUndoEntry[]>([]);
+  // Held by the runtime, not here: the history outlives this view and goes with the tab or with compare.
+  const undoStack = useStore(mergeUndo, (s) => s.stacks[tab.id]);
 
   async function merge(hunkId: number, direction: "toLeft" | "toRight"): Promise<string | null> {
     const documents = documentsStore.getState().documents;
@@ -115,23 +115,22 @@ export function useTextDiff(
     } catch (error) {
       // The text is set before the save bookkeeping settles, so it may well have been applied.
       if (documentsStore.getState().documents[entry.documentId]?.text === entry.writtenText) {
-        setUndoStack((stack) => pushMergeUndo(stack, entry));
+        mergeUndo.getState().push(tab.id, entry);
       }
       return `Merge failed: ${errorText(error)}. The ${side} text may have changed: check it.`;
     }
-    setUndoStack((stack) => pushMergeUndo(stack, entry));
+    mergeUndo.getState().push(tab.id, entry);
     return null;
   }
 
   async function undoMerge(): Promise<string | null> {
     const documents = documentsStore.getState().documents;
-    const plan = planUndo(undoStack, (id) => documents[id]?.text);
-    setUndoStack(plan.rest);
+    const plan = mergeUndo.getState().take(tab.id, (id) => documents[id]?.text);
     if (!plan.ok) return plan.message;
     try {
       await documentsStore.getState().setText(plan.entry.documentId, plan.entry.previousText);
     } catch (error) {
-      setUndoStack(undoStack);
+      mergeUndo.getState().restore(tab.id, plan.entry);
       return `Undo failed: ${errorText(error)}. The ${plan.entry.side} text may have been restored: check it.`;
     }
     return null;
@@ -149,8 +148,8 @@ export function useTextDiff(
     previous: () => step(-1),
     expand,
     merge,
-    undoSide: undoStack[0]?.side ?? null,
-    undoCount: undoStack.length,
+    undoSide: undoStack?.[0]?.side ?? null,
+    undoCount: undoStack?.length ?? 0,
     undoMerge,
   };
 }
