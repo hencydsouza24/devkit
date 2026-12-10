@@ -1,6 +1,6 @@
 # JSON Editor and Compare Tool Design
 
-Status: draft for approval, 2026-12-10. Updated after builder review.
+Status: draft for approval, 2026-12-10. Updated after builder review and after adding the Diffchecker-style text diff.
 
 ## Intent
 
@@ -14,6 +14,7 @@ Why this first: it is the tool the author reaches for most, and it exercises eve
 - Format, compact, and repair broken JSON (comments, single quotes, trailing commas, unquoted keys, NDJSON).
 - Validate: syntax errors shown inline. (JSON Schema is out of scope for this round.)
 - **Compare** two documents side by side at data level: ignore whitespace and key order, detect inserted and removed array items, highlight added, removed, and changed nodes, with a summary and jump-to-difference.
+- **Text diff** (modelled on diffchecker.com): a second compare view, line-based, that works on any text including invalid JSON. Side-by-side and unified layouts, word- or character-level highlighting inside changed lines, ignore whitespace, ignore case, hide unchanged lines, line wrap, per-change merge arrows that copy a change across, copy as a unified patch, and live recomputation when either side's text changes.
 - **Tabs**: several documents open at once, each tab is a workspace with a left and a right panel.
 - **Persistence**:
   - A local **library** (SQLite via Drizzle): documents autosave, the open tabs and their state restore on launch, documents can be named, found, renamed, and deleted.
@@ -25,6 +26,7 @@ Why this first: it is the tool the author reaches for most, and it exercises eve
 
 - Table mode, query/transform, JSON Schema validation, CSV import and export, color picker and timestamp renderers (planned later, one at a time; the chosen engine already supports them).
 - Cloud save and sharing (conflicts with the local-first principle).
+- From Diffchecker: share links, inline comments, PDF export, AI summaries, custom ignore rules, moved-block detection, syntax highlighting inside the diff, and editing text inside the diff view (merge arrows only).
 - Version history and snapshots of a document.
 - Command palette and global search across tools.
 - Dark mode, Windows and Linux.
@@ -81,6 +83,13 @@ A pure function `compare(left, right) -> DiffResult` over parsed (lossless) valu
 
 The UI shows highlights in tree mode (via `decorate`), a count summary (N added, N removed, N changed), and next/previous-difference navigation that scrolls and expands to the path. If either side is not valid JSON, compare is disabled with the reason shown, never a crash.
 
+### Text diff
+A pure `diffText(left, right, options)` produces side-by-side rows (equal, insert, remove, modify) with inline word or character chunks, plus hunks that the merge arrows address. Lines are matched with a Myers-style line diff so one inserted line does not mark everything below as changed. Options: ignore whitespace, ignore case, precision (word or character), unified or split layout, hide unchanged lines (keep 3 lines of context), wrap. CRLF and LF are treated as equal; merging preserves the destination side's line endings. `mergeHunk` copies one hunk from one side to the other and returns both new texts; the UI writes them back to the panels, which autosave like any edit. `toUnifiedPatch` returns standard unified diff text for the clipboard.
+
+Limits: each side under 5 MB (the compare limit) and under 200,000 lines combined, else a "too large to diff as text" state. Inline highlighting on a line longer than 10,000 characters falls back to marking the whole line changed (`inlineApproximate`). The view is windowed so only visible rows are in the DOM; wrap is available only when the diff has 5,000 rows or fewer.
+
+The compare toggle has two views, **Data** (tree, data-level) and **Text**. If Data is unavailable (invalid JSON, too large) the UI offers Text. Next and previous difference navigate hunks in the Text view.
+
 ### Tabs and documents
 A **tab** is a workspace with a left panel and an optional right panel. A **panel** holds a document: `{ id, name, text, source: 'scratch' | 'library' | 'file', filePath?, dirty }`. Tab and panel state live in zustand; the tab strip supports new, close, reorder, and rename.
 
@@ -129,6 +138,8 @@ These were settled during design review. The builder should treat them as decide
 6. **Window close.** On the macOS red button the window closes and the app quits (last window). The close-requested handler awaits the autosave flush, then closes. No prompt.
 7. **File access scope.** Paths granted through the native dialog or a drag-and-drop are allowed, persisted with the persisted-scope plugin so restored file tabs can reopen without a dialog. No blanket access to the home directory.
 8. **Numbers and duplicates.** Compare treats numbers as equal only when their lossless text representation is equal after trimming (so `1.10` and `1.1` are reported as changed, honouring "never alter numbers"). For duplicate object keys, the last value wins (JSON.parse behaviour) and the editor shows a warning.
+
+9. **Text diff scope.** Include the Diffchecker features listed under Goals; the exclusions under Non-goals are decided. The diff engine is the `diff` package (jsdiff) for line, word and character differences, wrapped behind our own `diffText` so it can be replaced. Windowing uses `@tanstack/react-virtual`.
 
 ## Left to the builder
 
