@@ -6,8 +6,9 @@
 
 JSON editing · diffing · parsing · hashing · and more to come
 
-![Rust](https://img.shields.io/badge/Rust-2024-orange?logo=rust)
-![GPUI](https://img.shields.io/badge/UI-GPUI-blue)
+![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey?logo=apple)
 ![Status](https://img.shields.io/badge/status-early%20development-yellow)
 
@@ -17,11 +18,11 @@ JSON editing · diffing · parsing · hashing · and more to come
 
 ## Why
 
-Dev utilities usually live in a dozen browser tabs of ad-hoc websites that are slow, ad-ridden, and send your data somewhere. devkit puts them in one GPU-rendered native app that runs entirely on your machine.
+Dev utilities usually live in a dozen browser tabs of ad-hoc websites that are slow, ad-ridden, and send your data somewhere. devkit puts them in one lightweight desktop app that runs entirely on your machine.
 
 ## Status
 
-Early development. Right now the app opens a window and nothing else. Tools are added one at a time.
+Early development. The app shell, design-system foundations and Storybook are in place; tools are added one at a time.
 
 ### Planned tools
 
@@ -35,12 +36,10 @@ Early development. Right now the app opens a window and nothing else. Tools are 
 
 ### Prerequisites
 
-- macOS (Apple Silicon)
+- macOS
+- [Node.js](https://nodejs.org/) and [pnpm](https://pnpm.io/)
 - [Rust](https://rustup.rs/) stable
-- Xcode.app and its Metal Toolchain:
-  ```sh
-  xcodebuild -downloadComponent MetalToolchain
-  ```
+- Xcode (the full app, not only the Command Line Tools)
 
 If `xcode-select` points at the Command Line Tools, either switch it once:
 
@@ -48,42 +47,48 @@ If `xcode-select` points at the Command Line Tools, either switch it once:
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 ```
 
-or prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
+or prefix Rust and Tauri commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
 ### Run
 
 ```sh
 git clone git@github.com:hencydsouza24/devkit.git
 cd devkit
-cargo run
+pnpm install
+pnpm tauri dev
 ```
 
 ## Development
 
-Before pushing, make sure these pass:
+| Command | What it does |
+|---|---|
+| `pnpm tauri dev` | Run the desktop app with hot reload |
+| `pnpm storybook` | Component workshop on `localhost:6006` |
+| `pnpm typecheck` | TypeScript check |
+| `pnpm test` | Storybook story tests (Vitest + accessibility checks) |
+| `pnpm build` | Typecheck and build the frontend |
 
-```sh
-cargo fmt --check
-cargo clippy -- -D warnings
-cargo test
-cargo build
-```
+Rust checks, from `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
 
 ### Architecture
 
-Each tool is a self-contained module that plugs into a shared registry, so adding one never touches the others. Core logic (format, diff, hash, parse) is pure and unit-tested, with the GPUI view as a thin layer on top.
+Each tool is a self-contained folder that plugs into a shared registry, so adding one never touches the others. Core logic (format, diff, hash, parse) is pure and unit-tested; the React view is a thin layer on top, and heavy work lives in Rust behind Tauri commands.
 
 ```
 src/
-  main.rs            app bootstrap
-  app/               shell: window, navigation, tool registry
-  tools/<tool>/      logic.rs (pure) + view.rs (GPUI)
-  ui/                shared components
+  app/               shell: providers, layout, tool registry
+  tools/<tool>/      logic (pure) + view + store
+  ui/                design-system components, built on Base UI
+  lib/               http client, query client
+  styles/            Tailwind entry + design tokens
+src-tauri/           Rust backend and Tauri config
 ```
 
-This is the target layout, not what exists today. See [`AGENTS.md`](AGENTS.md) for the engineering principles and [`docs/superpowers/specs`](docs/superpowers/specs) for design docs.
+`tools/` is created with the first tool. See [`AGENTS.md`](AGENTS.md) for the engineering principles.
 
 ## Built with
 
-- [Rust](https://www.rust-lang.org/)
-- [GPUI](https://gpui.rs/), the GPU-accelerated UI framework from the creators of Zed
+- [Tauri 2](https://tauri.app/) and [React](https://react.dev/) + [Vite](https://vite.dev/)
+- [Base UI](https://base-ui.com/) and [Tailwind CSS](https://tailwindcss.com/)
+- [Storybook](https://storybook.js.org/)
+- [Zustand](https://zustand.docs.pmnd.rs/), [TanStack Query](https://tanstack.com/query) and [axios](https://axios-http.com/)

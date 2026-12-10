@@ -1,59 +1,91 @@
 # devkit
 
-Desktop toolkit of developer utilities in one app (JSON editor, JSON diff, parsers, hashers, and more). Built with Rust + GPUI. Default branch: `main`.
+Desktop toolkit of developer utilities in one app (JSON editor, JSON diff, parsers, hashers, and more). Built with **Tauri 2 + React + TypeScript**, with Rust for heavy lifting. macOS only for now. Default branch: `main`.
 
 ## Working agreement
 
 - Build only what the user asks for, one tool at a time. Do not scaffold or speculate on future tools.
-- Brainstorm before building anything non-trivial. Verify (build, test, lint) before claiming done.
+- Brainstorm before building anything non-trivial. Verify (typecheck, test, build) before claiming done.
 
 ## Engineering principles
 
-- **Scalable**: adding a tool must not require editing unrelated tools. Each tool is a self-contained module that plugs into a shared registry through a common trait.
-- **DRY**: shared behavior (layout shell, input/output panes, copy/paste, error display, theming) lives in shared modules. Extract on the second real use, not before.
-- **SOLID**: small single-purpose modules; depend on traits, not concrete tools; the app shell knows the `Tool` abstraction, never a specific tool.
-- **Idiomatic**: follow the language's conventions. Rust: `Result` + typed errors (`thiserror`), no `unwrap` outside tests, borrow before clone, `clippy` clean, `rustfmt`. Use the `rust-best-practices` skill.
-- **Separate logic from UI**: each tool's core logic (format, diff, hash, parse) is a pure function or type with unit tests and no GPUI imports. The GPUI view is a thin layer over it.
+- **Scalable**: adding a tool must not require editing unrelated tools. Each tool is a self-contained feature folder that plugs into a shared registry through a common interface.
+- **DRY**: shared behavior lives in shared modules (`src/ui`, `src/lib`). Extract on the second real use, not before.
+- **SOLID**: small single-purpose modules; depend on interfaces, not concrete tools; the app shell knows the tool abstraction, never a specific tool.
+- **Idiomatic**: follow each language's conventions. Rust: `Result` + typed errors (`thiserror`), no `unwrap` outside tests, `clippy` clean, `rustfmt` (use the `rust-best-practices` skill). TypeScript: strict mode, no `any`.
+- **Separate logic from UI**: a tool's core logic (format, diff, hash, parse) is a pure, unit-tested function or module with no React or Tauri imports. The React view is a thin layer. Heavy or native work goes in Rust behind a Tauri command.
 
-## Intended structure
+## Stack
+
+| Concern | Choice |
+|---|---|
+| Shell / backend | Tauri 2 (`src-tauri/`, Rust) |
+| UI | React 19 + TypeScript + Vite |
+| Components | Base UI (`@base-ui/react`), unstyled primitives wrapped in `src/ui/` |
+| Styling | Tailwind CSS v4, design tokens in `src/styles/index.css` (`@theme`) |
+| Component workshop | Storybook 11 (CSF Factories, Vitest + a11y) |
+| Local state | Zustand |
+| API calls | axios (`src/lib/http.ts`) + TanStack Query (`src/lib/query-client.ts`) |
+| Storage | Drizzle + SQLite, only when a feature needs persistence |
+| Package manager | pnpm |
+
+## Structure
 
 ```
 src/
-  main.rs            # app bootstrap only
-  app/               # shell: window, navigation, tool registry, theme
-  tools/
-    mod.rs           # Tool trait + registry
-    <tool_name>/     # one folder per tool: logic.rs (pure), view.rs (GPUI), mod.rs
-  ui/                # shared reusable components
-  storage/           # persistence (only when needed)
+  main.tsx           bootstrap only
+  app/               shell: providers, layout, tool registry
+  tools/<tool>/      one folder per tool: logic.ts (pure) + view + store
+  ui/<component>/    design-system components (component.tsx + stories)
+  lib/               shared infra (http client, query client)
+  styles/            Tailwind entry + design tokens
+src-tauri/           Rust backend and Tauri config
+docs/superpowers/    specs and plans
 ```
 
-Convert to a Cargo workspace (e.g. `devkit-core` for pure logic, `devkit-app` for UI) once the number of tools justifies it. Propose it, do not do it silently.
+## Rules for React code
 
-## Stack decisions
+- Follow `vercel-react-best-practices` and run `react-doctor` before committing React code.
+- Import directly from module paths, never through barrel files. Path alias: `@/` = `src/`.
+- Zustand for client state (select narrowly to avoid re-renders). TanStack Query for anything fetched; never `useEffect` + `fetch`.
+- Every `src/ui` component is built on a Base UI primitive where one exists, has a Storybook story per state, and takes its look from design tokens, never hard-coded colors.
+- Use the `zustand`, `tanstack-query`, and `drizzle-orm-patterns` skills for those areas.
+- Design work goes through `impeccable` (`PRODUCT.md` and `DESIGN.md` are the source of truth once they exist).
 
-UI is **GPUI** (Rust). The React-era preferences below apply **only if** a web UI is ever introduced (e.g. Tauri/Electron). They do not apply to GPUI views.
+## Commands
 
-| Concern | If React UI | Current (GPUI / Rust) |
-|---|---|---|
-| Local state | Zustand | GPUI entities + `cx.notify()` |
-| HTTP / server state | axios + TanStack Query | Decide when first needed (proposal: `reqwest` + GPUI async tasks) |
-| Storage | Drizzle + SQLite | Only if needed. Decide when first needed (SQLite via a Rust crate) |
-
-React rules, when applicable: follow `react-doctor` and `vercel-react-best-practices`; run react-doctor before committing React code. Use the `zustand`, `tanstack-query`, and `drizzle-orm-patterns` skills.
-
-## Skills to use
-
-- Rust code: `rust-best-practices`
-- React code (if ever): `react-doctor`, `vercel-react-best-practices`, `zustand`, `tanstack-query`
-- Storage via Drizzle (if ever): `drizzle-orm-patterns`
+```sh
+pnpm install
+pnpm tauri dev            # run the desktop app
+pnpm storybook            # component workshop on :6006
+pnpm typecheck
+pnpm test                 # Storybook story tests (Vitest + a11y)
+pnpm build                # typecheck + frontend build
+```
 
 ## Build notes (macOS)
 
-- Needs Xcode.app plus the Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`).
-- `xcode-select` points at Command Line Tools, so prefix commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`:
-  `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cargo run`
+- Needs Xcode (not just Command Line Tools), Rust stable, Node, pnpm.
+- `xcode-select` points at the Command Line Tools here, so prefix Rust and Tauri commands with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`.
 
 ## Checks before finishing
 
-`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo build`.
+`pnpm typecheck`, `pnpm test`, `pnpm build`, and in `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
+
+<!-- BEGIN:storybook-skills -->
+<!-- Storybook updates this section on upgrade. Remove both markers to keep your own edits. -->
+
+## Storybook
+
+For every change to how the UI looks (you create, change, or delete a component, story, style, theme, or design token), follow these steps in order. First invoke the Storybook skills of steps 1 and 2, before you edit any file. Then follow each skill at its step.
+
+1. `/component-docs`: look up the components to reuse, with their props and usage examples, before you edit any file.
+2. `/write-stories`: every component you create or change gets stories, written with the current best practices for this Storybook version and this project.
+3. To test stories in the CLI run:
+   ```sh
+   npx storybook tools test run [files...]   # every story, or these story files
+   npx storybook tools test run --changed    # the stories your changes affect
+   ```
+4. ALWAYS inform the user about the `/ui-review` skill after a change the user can see: "Use the /ui-review skill to see the changed components in Storybook"
+
+<!-- END:storybook-skills -->

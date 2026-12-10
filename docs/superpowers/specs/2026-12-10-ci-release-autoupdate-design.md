@@ -1,6 +1,6 @@
 # CI, Release, and Auto-Update Design
 
-Status: approved by user (approach A) on 2026-12-10.
+Status: SUPERSEDED on 2026-12-10. The project moved from GPUI to Tauri + React, so the custom in-app updater (approach A) is replaced by Tauri's built-in updater plugin. CI, release, and bundling goals still stand. A new design will follow.
 
 ## Intent
 
