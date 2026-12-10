@@ -4,6 +4,7 @@ import { readFile, stat, writeFile } from "@tauri-apps/plugin-fs";
 import { SIZE_LIMITS, sha256Hex } from "@/tools/json-editor/logic/content";
 import { decodeUtf8Strict } from "@/lib/files/decode";
 import { isNotFoundError } from "@/lib/files/errors";
+import { encodeForWrite } from "@/lib/files/format-policy";
 
 export type FileErrorReason = "not-utf8" | "too-large" | "unreadable";
 
@@ -62,8 +63,13 @@ export async function loadFile(path: string): Promise<LoadedFile> {
   };
 }
 
-export async function saveFile(path: string, text: string): Promise<string> {
-  await writeFile(path, new TextEncoder().encode(text));
+/** Writes the text (behind a UTF-8 BOM when asked) and returns the hash of the text alone. */
+export async function saveFile(
+  path: string,
+  text: string,
+  options: { bom?: boolean } = {},
+): Promise<string> {
+  await writeFile(path, encodeForWrite(text, options.bom === true));
   return sha256Hex(text);
 }
 

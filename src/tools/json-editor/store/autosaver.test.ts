@@ -304,4 +304,43 @@ describe("autosaver", () => {
       expect(save).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe("onSaved", () => {
+    it("is called with the id after each successful save, not after a failed one", async () => {
+      const onSaved = vi.fn();
+      const save = vi
+        .fn<(id: string) => Promise<void>>()
+        .mockRejectedValueOnce(new Error("disk full"))
+        .mockResolvedValue(undefined);
+      const autosaver = createAutosaver({ save, onSaved, onError: () => undefined });
+      autosaver.schedule("a");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(onSaved).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(onSaved.mock.calls).toEqual([["a"]]);
+    });
+
+    it("is called for a successful flush", async () => {
+      const onSaved = vi.fn();
+      const autosaver = createAutosaver({ save: async () => undefined, onSaved });
+      autosaver.schedule("a");
+      autosaver.schedule("b");
+      await autosaver.flush();
+      expect(onSaved.mock.calls.map(([id]) => id).sort()).toEqual(["a", "b"]);
+    });
+
+    it("does not turn a throwing hook into a failed save", async () => {
+      const onError = vi.fn();
+      const autosaver = createAutosaver({
+        save: async () => undefined,
+        onSaved: () => {
+          throw new Error("hook");
+        },
+        onError,
+      });
+      autosaver.schedule("a");
+      await autosaver.flush();
+      expect(autosaver.pending()).toEqual([]);
+    });
+  });
 });

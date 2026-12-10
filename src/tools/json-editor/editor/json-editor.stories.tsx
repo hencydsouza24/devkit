@@ -327,3 +327,48 @@ export const ErrorLineAndColumn = meta.story({
     );
   },
 });
+
+export const ProgrammaticUpdateDoesNotCallOnTextChange = meta.story({
+  args: {
+    initialMode: "text",
+    initialText: "{a: 1,}",
+    repair: true,
+    onTextChange: fn(),
+  },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    const output = canvas.getByLabelText("Current text");
+    await canvas.findByRole("textbox", { name: "Spike document" });
+    await userEvent.click(canvas.getByRole("button", { name: "Repair" }));
+    await waitFor(() => expect(output.textContent).toBe('{"a": 1}'));
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".cm-content")).toHaveTextContent('{"a": 1}'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The repair preview in the workspace relies on this: a text prop pushed
+    // into the engine must never come back as a user edit.
+    await expect(args.onTextChange).not.toHaveBeenCalled();
+  },
+});
+
+export const ProgrammaticUpdateInTreeModeDoesNotCallOnTextChange = meta.story({
+  args: {
+    initialMode: "tree",
+    initialText: '{"a":1}',
+    repair: true,
+    onTextChange: fn(),
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const output = canvas.getByLabelText("Current text");
+    await canvas.findByText("a");
+    await userEvent.click(canvas.getByRole("button", { name: "Text mode" }));
+    await userEvent.click(await canvas.findByRole("textbox", { name: "Spike document" }));
+    await userEvent.keyboard("{End}{Backspace}{Backspace}");
+    await waitFor(() => expect(output.textContent).toBe('{"a":'));
+    await userEvent.click(canvas.getByRole("button", { name: "Tree mode" }));
+    (args.onTextChange as ReturnType<typeof fn>).mockClear();
+    await userEvent.click(canvas.getByRole("button", { name: "Repair" }));
+    await waitFor(() => expect(output.textContent).not.toBe('{"a":'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await expect(args.onTextChange).not.toHaveBeenCalled();
+  },
+});

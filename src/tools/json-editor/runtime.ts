@@ -12,6 +12,7 @@ import {
 } from "@/tools/json-editor/file-actions";
 import { createSettingsStore, type SettingsStore } from "@/tools/json-editor/settings";
 import { startPersistence, type Persistence } from "@/tools/json-editor/store/persistence";
+import { createSaveHealthStore, type SaveHealthStore } from "@/tools/json-editor/store/save-health";
 import { createWorkspaceOps, type WorkspaceOps } from "@/tools/json-editor/workspace-ops";
 
 export interface RuntimeInput {
@@ -22,6 +23,8 @@ export interface RuntimeInput {
   /** False when the repositories are in-memory stand-ins for an unavailable database. */
   persistent: boolean;
   onError?: (error: unknown) => void;
+  /** Debounce before an edit is saved to the library; tests shorten it. */
+  autosaveDelayMs?: number;
 }
 
 export interface WorkspaceRuntime extends Persistence {
@@ -29,6 +32,8 @@ export interface WorkspaceRuntime extends Persistence {
   recentFiles: RecentFilesRepository;
   files: FilesPort;
   settings: SettingsStore;
+  /** Which documents the library failed to save; the UI shows a notice while any do. */
+  saveHealth: SaveHealthStore;
   persistent: boolean;
   ops: WorkspaceOps;
   fileActions: FileActions;
@@ -38,11 +43,17 @@ export interface WorkspaceRuntime extends Persistence {
 /** Wires stores, autosaver and actions onto a set of repositories. Needs no Tauri. */
 export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRuntime> {
   const { documents, workspaceState, recentFiles, files, persistent, onError } = input;
+  const saveHealth = createSaveHealthStore();
   const [persistence, settings] = await Promise.all([
     startPersistence({
       documents,
       workspaceState,
-      onError: onError && ((_id, error) => onError(error)),
+      delayMs: input.autosaveDelayMs,
+      onError: (id, error) => {
+        saveHealth.getState().record({ type: "failed", id });
+        onError?.(error);
+      },
+      onSaved: (id) => saveHealth.getState().record({ type: "saved", id }),
     }),
     createSettingsStore(workspaceState, onError),
   ]);
@@ -53,6 +64,7 @@ export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRunti
     recentFiles,
     files,
     settings,
+    saveHealth,
     persistent,
     ops,
     fileActions: createFileActions({

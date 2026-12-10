@@ -19,6 +19,7 @@ export interface PersistenceDeps {
   workspaceState: WorkspaceStateRepository;
   delayMs?: number;
   onError?: (id: string, error: unknown) => void;
+  onSaved?: (id: string) => void;
 }
 
 export interface Persistence {
@@ -44,6 +45,7 @@ export async function startPersistence(deps: PersistenceDeps): Promise<Persisten
   const autosaver = createAutosaver({
     delayMs: deps.delayMs,
     onError: deps.onError,
+    onSaved: deps.onSaved,
     save: (id) =>
       id === LAYOUT_KEY
         ? workspaceState.set(LAYOUT_KEY, serializeLayout(tabsStore.getState().layout))

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { DEFAULT_SAVE_STYLE, detectSaveStyle, type SaveStyle } from "@/lib/files/format-policy";
 import {
   compactText,
+  effectiveSaveStyle,
   createTextActions,
   formatText,
   repairText,
@@ -57,40 +59,104 @@ describe("compactText", () => {
 });
 
 describe("serializeForSave", () => {
-  const compact = '{"id":12345678901234567890,"price":1.10,"list":[1,2]}';
+  const style = (overrides: Partial<SaveStyle> = {}): SaveStyle => ({
+    ...DEFAULT_SAVE_STYLE,
+    ...overrides,
+  });
+  const roundTrip = (text: string, hadBom = false) =>
+    serializeForSave(text, "keep", detectSaveStyle(text, hadBom));
 
-  it("keep re-indents with the detected indent", () => {
-    expect(serializeForSave(compact, "keep", 4)).toBe(
-      '{\n    "id": 12345678901234567890,\n    "price": 1.10,\n    "list": [\n        1,\n        2\n    ]\n}',
+  it("keep writes an unchanged indented file back byte for byte, trailing newline included", () => {
+    const text = '{\n    "id": 12345678901234567890,\n    "p": 1.10,\n    "list": [\n        1,\n        2\n    ]\n}\n';
+    expect(roundTrip(text)).toBe(text);
+    const noNewline = text.trimEnd();
+    expect(roundTrip(noNewline)).toBe(noNewline);
+  });
+
+  it("keep keeps CRLF line endings", () => {
+    const text = '{\r\n  "a": [\r\n    1\r\n  ]\r\n}\r\n';
+    expect(roundTrip(text)).toBe(text);
+  });
+
+  it("keep keeps a minified file minified", () => {
+    expect(roundTrip('{"a":1,"b":[1,2]}')).toBe('{"a":1,"b":[1,2]}');
+    expect(roundTrip('{"a":1}\n')).toBe('{"a":1}\n');
+  });
+
+  it("keep keeps tab and 3-space indents", () => {
+    const tabbed = '{\n\t"a": {\n\t\t"b": 1\n\t}\n}\n';
+    expect(roundTrip(tabbed)).toBe(tabbed);
+    const three = '{\n   "a": [\n      1\n   ]\n}\n';
+    expect(roundTrip(three)).toBe(three);
+  });
+
+  it("keep applies the file's style to edited text", () => {
+    expect(serializeForSave('{"a":[1]}', "keep", style({ indent: "\t", eol: "\r\n" }))).toBe(
+      '{\r\n\t"a": [\r\n\t\t1\r\n\t]\r\n}\r\n',
     );
-    expect(serializeForSave('{"a":1}', "keep", "\t")).toBe('{\n\t"a": 1\n}');
-    expect(serializeForSave('{"a":1}', "keep", 2)).toBe('{\n  "a": 1\n}');
   });
 
-  it("formatted always uses two spaces", () => {
-    expect(serializeForSave('{\n    "a": 1\n}', "formatted", 4)).toBe('{\n  "a": 1\n}');
+  it("keep falls back to two spaces, LF and a trailing newline without a style", () => {
+    expect(serializeForSave('{"a":1}', "keep")).toBe('{\n  "a": 1\n}\n');
   });
 
-  it("compact minifies and preserves numbers", () => {
-    expect(serializeForSave('{\n  "id": 12345678901234567890,\n  "p": 1.10\n}', "compact", 2)).toBe(
-      '{"id":12345678901234567890,"p":1.10}',
+  it("formatted is two spaces and LF, keeping the trailing newline choice", () => {
+    expect(serializeForSave('{\n    "a": 1\n}', "formatted", style({ indent: 4, trailingNewline: false }))).toBe(
+      '{\n  "a": 1\n}',
     );
+    expect(serializeForSave('{"a":1}', "formatted", style({ eol: "\r\n" }))).toBe('{\n  "a": 1\n}\n');
   });
 
-  it("writes an invalid document unchanged in every format", () => {
+  it("compact minifies", () => {
+    expect(
+      serializeForSave('{\n  "id": 12345678901234567890,\n  "p": 1.10\n}', "compact", style({ trailingNewline: false })),
+    ).toBe('{"id":12345678901234567890,"p":1.10}');
+  });
+
+  it("preserves big numbers and trailing zeros in every format", () => {
+    for (const format of ["keep", "formatted", "compact"] as const) {
+      const out = serializeForSave(BIG, format);
+      expect(out).toContain("12345678901234567890");
+      expect(out).toContain("1.10");
+      expect(out).toContain("1e-7");
+    }
+  });
+
+  it("writes an invalid document unchanged in every format and style", () => {
     const broken = "{'a': 1, // comment\n";
     for (const format of ["keep", "formatted", "compact"] as const) {
-      expect(serializeForSave(broken, format, 2)).toBe(broken);
+      expect(serializeForSave(broken, format, style({ eol: "\r\n", indent: null }))).toBe(broken);
     }
   });
 
   it("writes an empty document unchanged", () => {
-    expect(serializeForSave("", "keep", 2)).toBe("");
+    expect(serializeForSave("", "keep", style())).toBe("");
   });
 
-  it("keeps big numbers when formatting", () => {
-    expect(serializeForSave(BIG, "formatted", 2)).toContain("12345678901234567890");
-    expect(serializeForSave(BIG, "formatted", 2)).toContain("1.10");
+  it("does not touch line breaks that live inside strings", () => {
+    expect(serializeForSave('{"a":"x\\ny"}', "keep", style({ eol: "\r\n" }))).toBe(
+      '{\r\n  "a": "x\\ny"\r\n}\r\n',
+    );
+  });
+});
+
+describe("effectiveSaveStyle", () => {
+  const known: SaveStyle = { indent: 4, eol: "\r\n", trailingNewline: false, hadBom: true };
+
+  it("prefers the recorded style", () => {
+    expect(effectiveSaveStyle(known, { kind: "file", text: "{}" })).toBe(known);
+  });
+
+  it("reads a restored file document from its text", () => {
+    expect(effectiveSaveStyle(undefined, { kind: "file", text: '{\n\t"a": 1\n}\n' })).toMatchObject({
+      indent: "\t",
+      trailingNewline: true,
+    });
+  });
+
+  it("uses two spaces and LF for scratch and library documents", () => {
+    expect(effectiveSaveStyle(undefined, { kind: "scratch", text: '{\n    "a": 1\n}' })).toBe(DEFAULT_SAVE_STYLE);
+    expect(effectiveSaveStyle(undefined, { kind: "library", text: "{}" })).toBe(DEFAULT_SAVE_STYLE);
   });
 });
 

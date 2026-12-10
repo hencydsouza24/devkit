@@ -12,10 +12,10 @@ const base: StatusDocument = {
   tooLargeToStore: false,
 };
 
-type Overrides = Partial<StatusDocument> & { persistent?: boolean };
+type Overrides = Partial<StatusDocument> & { persistent?: boolean; notSaving?: boolean };
 
-const input = ({ persistent = true, ...doc }: Overrides = {}) =>
-  buildStatusItems({ ...base, ...doc }, persistent);
+const input = ({ persistent = true, notSaving = false, ...doc }: Overrides = {}) =>
+  buildStatusItems({ ...base, ...doc }, { persistent, notSaving });
 
 const byId = (items: ReturnType<typeof buildStatusItems>, id: string) =>
   items.find((item) => item.id === id);
@@ -49,7 +49,7 @@ describe("buildStatusItems", () => {
     expect(byId(items, "validity")?.status).toBe("valid");
     expect(byId(items, "duplicates")).toEqual({
       id: "duplicates",
-      label: "Duplicate keys: last value wins (a, b)",
+      label: "Duplicate keys: last value wins; earlier values are removed on save (a, b)",
       status: "pending",
     });
   });
@@ -76,6 +76,21 @@ describe("buildStatusItems", () => {
     });
   });
 
+  it("says the library is not saving while saves are failing", () => {
+    expect(byId(input({ notSaving: true }), "autosave")).toEqual({
+      id: "autosave",
+      label: "Library not saving: your text is kept in this session and will be retried",
+      status: "error",
+    });
+    expect(byId(input({ notSaving: false }), "autosave")).toBeUndefined();
+  });
+
+  it("does not add the not-saving notice on top of the unavailable library", () => {
+    const items = input({ persistent: false, notSaving: true });
+    expect(byId(items, "autosave")).toBeUndefined();
+    expect(byId(items, "library")).toBeDefined();
+  });
+
   it("flags a document that is too large to store", () => {
     expect(byId(input({ tooLargeToStore: true }), "too-large")).toEqual({
       id: "too-large",
@@ -96,9 +111,9 @@ describe("buildStatusItems", () => {
   });
 
   it("always reports the library state even without a document", () => {
-    expect(buildStatusItems(null, false)).toEqual([
+    expect(buildStatusItems(null, { persistent: false, notSaving: false })).toEqual([
       { id: "library", label: "Library unavailable, working in memory", status: "error" },
     ]);
-    expect(buildStatusItems(null, true)).toEqual([]);
+    expect(buildStatusItems(null, { persistent: true, notSaving: false })).toEqual([]);
   });
 });

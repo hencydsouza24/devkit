@@ -102,17 +102,19 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
     focusActiveTab();
   }
 
-  function openPath(path: string) {
-    if (!focused) return;
-    confirmDiscard(ops.exclusiveToPanel(focused), () => {
-      void perform(() => fileActions.openFileInPanel(focused, path));
+  // Panel actions take the panel that rendered the control. The focused side is only for
+  // actions with no panel context (a drop, the library, the status strip): WebKit does not
+  // focus a button on click, so it cannot say which panel's button was pressed.
+  function openPath(path: string, ref: PanelRef) {
+    confirmDiscard(ops.exclusiveToPanel(ref), () => {
+      void perform(() => fileActions.openFileInPanel(ref, path));
     });
   }
 
-  async function chooseFileToOpen() {
+  async function chooseFileToOpen(ref: PanelRef) {
     try {
       const path = await files.pickFileToOpen();
-      if (path !== null) openPath(path);
+      if (path !== null) openPath(path, ref);
     } catch (error) {
       setNotice(message(error));
     }
@@ -143,8 +145,8 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
 
   const handleDrop = useEffectEvent((paths: string[]) => {
     const [first, ...rest] = paths;
-    if (first === undefined) return;
-    openPath(first);
+    if (first === undefined || !focused) return;
+    openPath(first, focused);
     for (const path of rest) void perform(() => fileActions.openFileInNewTab(path));
   });
   const reportDropUnavailable = useEffectEvent((error: unknown) => {
@@ -198,10 +200,13 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
         editor={editor}
         recentFiles={recentFiles}
         onModeChange={(next) => setMode(ref, next)}
-        onOpen={() => void chooseFileToOpen()}
+        onOpen={() => {
+          setFocusedSide(panelSide);
+          void chooseFileToOpen(ref);
+        }}
         onOpenRecent={(path) => {
           setFocusedSide(panelSide);
-          openPath(path);
+          openPath(path, ref);
         }}
         onSave={(options) => void save(documentId, options)}
         onFocus={() => setFocusedSide(panelSide)}

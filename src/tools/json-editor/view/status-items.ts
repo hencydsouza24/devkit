@@ -5,6 +5,13 @@ import { formatSize } from "@/ui/library-list/format-size";
 
 export type StatusDocument = Pick<LiveDocument, "text" | "kind" | "dirty" | "tooLargeToStore">;
 
+export interface LibraryHealth {
+  /** False when the library database is unavailable and the tool runs in memory. */
+  persistent: boolean;
+  /** True while the library is failing to save at least one document. */
+  notSaving: boolean;
+}
+
 const LIBRARY_UNAVAILABLE: StatusItem = {
   id: "library",
   label: "Library unavailable, working in memory",
@@ -30,17 +37,23 @@ function validity(text: string, bytes: number): StatusItem[] {
   if (parsed.duplicateKeys.length > 0) {
     items.push({
       id: "duplicates",
-      label: `Duplicate keys: last value wins (${parsed.duplicateKeys.join(", ")})`,
+      label: `Duplicate keys: last value wins; earlier values are removed on save (${parsed.duplicateKeys.join(", ")})`,
       status: "pending",
     });
   }
   return items;
 }
 
+const NOT_SAVING: StatusItem = {
+  id: "autosave",
+  label: "Library not saving: your text is kept in this session and will be retried",
+  status: "error",
+};
+
 /** One status item per fact, each with text and (for states) a shape. */
 export function buildStatusItems(
   doc: StatusDocument | null,
-  persistent: boolean,
+  health: LibraryHealth,
 ): StatusItem[] {
   const items: StatusItem[] = [];
   if (doc) {
@@ -62,6 +75,7 @@ export function buildStatusItems(
       });
     }
   }
-  if (!persistent) items.push(LIBRARY_UNAVAILABLE);
+  if (!health.persistent) items.push(LIBRARY_UNAVAILABLE);
+  else if (health.notSaving) items.push(NOT_SAVING);
   return items;
 }

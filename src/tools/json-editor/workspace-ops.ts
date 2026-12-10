@@ -39,6 +39,15 @@ export interface WorkspaceOps {
   renameDocument(documentId: string, name: string): Promise<void>;
 }
 
+type ReleaseResult = { ok: true } | { ok: false; name: string; reason: string };
+
+function stays(failure: Extract<ReleaseResult, { ok: false }>): OpResult {
+  return {
+    ok: false,
+    message: `Could not save “${failure.name}”, so it stays open: ${failure.reason}`,
+  };
+}
+
 function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -64,7 +73,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
 
   // Documents too large to store go last: their text is lost on close, so nothing
   // that can still fail should happen after them.
-  async function release(ids: readonly string[]): Promise<OpResult> {
+  async function release(ids: readonly string[]): Promise<ReleaseResult> {
     const ordered = [...ids].sort(
       (a, b) => Number(live(a)?.tooLargeToStore) - Number(live(b)?.tooLargeToStore),
     );
@@ -76,7 +85,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
         closed.push(id);
       } catch (error) {
         await restore(closed);
-        return { ok: false, message: `Could not save “${name}”, so it stays open: ${reason(error)}` };
+        return { ok: false, name, reason: reason(error) };
       }
     }
     return { ok: true };
@@ -96,7 +105,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
   async function closeTab(tabId: string): Promise<OpResult> {
     if (!layout().tabs.some((tab) => tab.id === tabId)) return { ok: true };
     const released = await release(exclusiveToTab(tabId));
-    if (!released.ok) return released;
+    if (!released.ok) return stays(released);
     tabsStore.getState().closeTab(tabId);
     if (layout().tabs.length === 0) await newTab();
     return { ok: true };
@@ -105,7 +114,8 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
   async function showDocument(ref: PanelRef, documentId: string): Promise<OpResult> {
     const previous = panelDocumentId(layout(), ref);
     if (previous === documentId) return { ok: true };
-    if (!live(documentId)) {
+    const wasLive = live(documentId) !== undefined;
+    if (!wasLive) {
       const record = await repository.get(documentId);
       if (!record) return { ok: false, message: "That document no longer exists" };
       await documentsStore.getState().openFromRecord(record);
@@ -114,8 +124,19 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
     if (previous === null || isDocumentReferenced(layout(), previous)) return { ok: true };
     const emptyScratch = live(previous)?.kind === "scratch" && live(previous)?.text === "";
     const released = await release([previous]);
-    if (released.ok && emptyScratch) await repository.remove(previous);
-    return released;
+    if (!released.ok) {
+      // Keep showing the document that could not be closed, so its text is never orphaned.
+      tabsStore.getState().setLayout(setPanelDocument(layout(), ref, previous));
+      if (!wasLive && !isDocumentReferenced(layout(), documentId)) {
+        await documentsStore.getState().close(documentId).catch(() => undefined);
+      }
+      return {
+        ok: false,
+        message: `Could not close “${released.name}”, so it stays open: ${released.reason}`,
+      };
+    }
+    if (emptyScratch) await repository.remove(previous);
+    return { ok: true };
   }
 
   async function removeTabsShowing(documentId: string): Promise<OpResult> {
@@ -133,7 +154,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
 
   async function removePanel(tabId: string): Promise<OpResult> {
     const released = await release(exclusiveToPanel({ tabId, side: "right" }));
-    if (!released.ok) return released;
+    if (!released.ok) return stays(released);
     tabsStore.getState().setLayout(removeRightPanel(layout(), tabId));
     return { ok: true };
   }
@@ -165,7 +186,7 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
       if (!removed.ok) return removed;
       if (live(documentId)) {
         const released = await release([documentId]);
-        if (!released.ok) return released;
+        if (!released.ok) return stays(released);
       }
       await repository.remove(documentId);
       return { ok: true };

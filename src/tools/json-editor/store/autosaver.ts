@@ -13,6 +13,8 @@ export interface AutosaverDeps {
   setTimer?: typeof setTimeout;
   clearTimer?: typeof clearTimeout;
   onError?: (id: string, error: unknown) => void;
+  /** Called after a successful save of an id (timer-driven, retried, or flushed). */
+  onSaved?: (id: string) => void;
 }
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -67,6 +69,11 @@ export function createAutosaver(deps: AutosaverDeps): Autosaver {
         arm(id, entry, retryDelay(entry.failures));
       }
       throw error;
+    }
+    try {
+      deps.onSaved?.(id);
+    } catch {
+      // The save succeeded; a faulty observer must not turn it into a failure.
     }
   }
 

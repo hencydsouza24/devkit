@@ -1,7 +1,12 @@
-import { useState, type ComponentType } from "react";
+import { useDeferredValue, useMemo, useState, type ComponentType } from "react";
 import { useStore } from "zustand";
 import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
-import type { RepairProposal, TextActionResult } from "@/tools/json-editor/actions";
+import { describeSave } from "@/lib/files/format-policy";
+import {
+  effectiveSaveStyle,
+  type RepairProposal,
+  type TextActionResult,
+} from "@/tools/json-editor/actions";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { PanelMode } from "@/tools/json-editor/store/layout";
 import type { PanelSide } from "@/tools/json-editor/store/layout-edit";
@@ -57,6 +62,13 @@ export function EditorPanel({
 }: EditorPanelProps) {
   const doc = useStore(runtime.documentsStore, (state) => state.documents[documentId]);
   const saveFormat = useStore(runtime.settings, (state) => state.saveFormat);
+  const knownStyle = useStore(runtime.fileActions.saveStyles, (state) => state.styles[documentId]);
+  const deferredText = useDeferredValue(doc?.text ?? "");
+  const kind = doc?.kind ?? "scratch";
+  const saveDescription = useMemo(
+    () => describeSave(saveFormat, effectiveSaveStyle(knownStyle, { kind, text: deferredText })),
+    [saveFormat, knownStyle, kind, deferredText],
+  );
   const [repair, setRepair] = useState<RepairProposal | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const { textActions, documentsStore, settings } = runtime;
@@ -95,7 +107,11 @@ export function EditorPanel({
 
   const busy = repair !== null;
   return (
-    <div className="flex min-w-0 flex-1" onFocusCapture={onFocus}>
+    <div
+      className="flex min-w-0 flex-1"
+      onFocusCapture={onFocus}
+      onPointerDownCapture={onFocus}
+    >
       <PanelFrame title={doc.name} className="min-w-0 flex-1">
         <div className="flex h-full min-h-0 flex-col">
           <div
@@ -149,6 +165,7 @@ export function EditorPanel({
                 onChange={(format) => settings.getState().setSaveFormat(format)}
               />
             </span>
+            <p className="basis-full text-xs text-ink-muted">{saveDescription}</p>
           </div>
           {doc.tooLargeToStore ? (
             <Notice

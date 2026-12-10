@@ -1,10 +1,15 @@
-import { detectIndent } from "@/lib/files/format-policy";
+import { detectSaveStyle, type SaveStyle } from "@/lib/files/format-policy";
 import { isNotFoundError } from "@/lib/files/errors";
 import type { FileError, LoadedFile } from "@/lib/files/files";
 import type { DocumentRepository } from "@/lib/storage/documents";
 import type { RecentFilesRepository } from "@/lib/storage/recent-files";
-import { serializeForSave, type SaveFormat } from "@/tools/json-editor/actions";
+import {
+  effectiveSaveStyle,
+  serializeForSave,
+  type SaveFormat,
+} from "@/tools/json-editor/actions";
 import { byteLength, checkSize } from "@/tools/json-editor/logic/content";
+import { createStore, type StoreApi } from "zustand/vanilla";
 import type { DocumentsStore } from "@/tools/json-editor/store/documents-store";
 import type { PanelRef } from "@/tools/json-editor/store/layout-edit";
 import type { WorkspaceOps } from "@/tools/json-editor/workspace-ops";
@@ -14,7 +19,7 @@ export interface FilesPort {
   pickFileToOpen(): Promise<string | null>;
   pickFileToSave(suggestedName: string): Promise<string | null>;
   loadFile(path: string): Promise<LoadedFile>;
-  saveFile(path: string, text: string): Promise<string>;
+  saveFile(path: string, text: string, options?: { bom?: boolean }): Promise<string>;
   fileHash(path: string): Promise<string | null>;
   onFilesDropped(handler: (paths: string[]) => void): Promise<() => void>;
 }
@@ -43,7 +48,13 @@ export interface FileActionsDeps {
   getSaveFormat(): SaveFormat;
 }
 
+export interface SaveStylesState {
+  styles: Record<string, SaveStyle>;
+}
+
 export interface FileActions {
+  /** How each loaded or saved file document is written on disk; session only, never stored. */
+  saveStyles: StoreApi<SaveStylesState>;
   openFileInPanel(ref: PanelRef, path: string): Promise<OpenFileResult>;
   openFileInNewTab(path: string): Promise<OpenFileResult>;
   saveDocument(
@@ -88,8 +99,11 @@ function openFailure(path: string, error: unknown): OpenFileResult {
 export function createFileActions(deps: FileActionsDeps): FileActions {
   const { documentsStore, repository, recentFiles, files, ops } = deps;
   const live = (id: string) => documentsStore.getState().documents[id];
-  // What `keep` re-indents with: the indentation of the file as it was loaded.
-  const loadedIndents = new Map<string, number | "\t">();
+  const saveStyles = createStore<SaveStylesState>()(() => ({ styles: {} }));
+
+  function recordStyle(documentId: string, style: SaveStyle): void {
+    saveStyles.setState((state) => ({ styles: { ...state.styles, [documentId]: style } }));
+  }
 
   async function remember(path: string): Promise<void> {
     await recentFiles.add(path).catch(() => undefined);
@@ -107,7 +121,7 @@ export function createFileActions(deps: FileActionsDeps): FileActions {
     });
     await documentsStore.getState().openFromRecord(record);
     if (tooLarge) await documentsStore.getState().setText(record.id, loaded.text);
-    loadedIndents.set(record.id, detectIndent(loaded.text));
+    recordStyle(record.id, detectSaveStyle(loaded.text, loaded.hadBom));
     return record.id;
   }
 
@@ -142,6 +156,7 @@ export function createFileActions(deps: FileActionsDeps): FileActions {
   }
 
   return {
+    saveStyles,
     openFileInPanel: (ref, path) => open(path, (id) => ops.showDocument(ref, id)),
     openFileInNewTab: (path) => open(path, (id) => ops.showDocumentInNewTab(id)),
 
@@ -159,16 +174,16 @@ export function createFileActions(deps: FileActionsDeps): FileActions {
         if (sameFile && doc.baseHash !== null && !overwrite) {
           if (await hasChangedOnDisk(path, doc.baseHash)) return { status: "conflict" };
         }
-        const indent = loadedIndents.get(documentId) ?? detectIndent(doc.text);
-        const written = serializeForSave(doc.text, deps.getSaveFormat(), indent);
-        const hash = await files.saveFile(path, written);
+        const style = effectiveSaveStyle(saveStyles.getState().styles[documentId], doc);
+        const written = serializeForSave(doc.text, deps.getSaveFormat(), style);
+        const hash = await files.saveFile(path, written, { bom: style.hadBom });
         // Show what was written, unless the user kept typing while it was being written.
         if (live(documentId)?.text === doc.text && written !== doc.text) {
           await documentsStore.getState().setText(documentId, written);
         }
         if (!sameFile && doc.kind === "scratch") documentsStore.getState().rename(documentId, baseName(path));
         await documentsStore.getState().markSaved(documentId, { sourcePath: path, baseHash: hash });
-        loadedIndents.set(documentId, detectIndent(written));
+        recordStyle(documentId, detectSaveStyle(written, style.hadBom));
         await remember(path);
         return { status: "saved", path };
       } catch (error) {

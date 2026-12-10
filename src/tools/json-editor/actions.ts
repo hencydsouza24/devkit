@@ -1,8 +1,15 @@
+import {
+  DEFAULT_SAVE_STYLE,
+  detectSaveStyle,
+  resolveSaveLayout,
+  type SaveFormat,
+  type SaveStyle,
+} from "@/lib/files/format-policy";
 import { parseJson, stringifyJson } from "@/tools/json-editor/logic/content";
 import { repairJson } from "@/tools/json-editor/logic/repair";
 import type { DocumentsStore } from "@/tools/json-editor/store/documents-store";
 
-export type SaveFormat = "keep" | "formatted" | "compact";
+export type { SaveFormat };
 
 export type TextActionResult = { ok: true; text: string } | { ok: false; message: string };
 
@@ -34,24 +41,35 @@ export function compactText(text: string): TextActionResult {
 }
 
 /**
- * The exact text to write to disk. A document that does not parse is written
- * unchanged whatever the format, so saving never loses or invents content.
+ * The exact text to write to disk (a BOM, if the file had one, is added when writing).
+ * A document that does not parse is written unchanged whatever the format, so
+ * saving never loses or invents content.
  */
 export function serializeForSave(
   text: string,
   format: SaveFormat,
-  detectedIndent: number | "\t",
+  style: SaveStyle = DEFAULT_SAVE_STYLE,
 ): string {
   const parsed = parseJson(text);
   if (!parsed.ok) return text;
-  switch (format) {
-    case "keep":
-      return stringifyJson(parsed.value, detectedIndent);
-    case "formatted":
-      return stringifyJson(parsed.value, FORMAT_INDENT);
-    case "compact":
-      return stringifyJson(parsed.value, 0);
-  }
+  const layout = resolveSaveLayout(format, style);
+  const json = stringifyJson(parsed.value, layout.indent ?? 0);
+  // Line breaks in the output are structural: inside strings they are escaped.
+  const written = layout.eol === "\r\n" ? json.replace(/\n/g, "\r\n") : json;
+  return layout.trailingNewline ? written + layout.eol : written;
+}
+
+/**
+ * The style `keep` reproduces: what was recorded when the file was loaded or last
+ * saved; else, for a file document restored after a restart, what its text looks like
+ * now; else (scratch and library documents) two-space LF.
+ */
+export function effectiveSaveStyle(
+  known: SaveStyle | undefined,
+  doc: { kind: string; text: string },
+): SaveStyle {
+  if (known) return known;
+  return doc.kind === "file" ? detectSaveStyle(doc.text) : DEFAULT_SAVE_STYLE;
 }
 
 export interface RepairProposal {

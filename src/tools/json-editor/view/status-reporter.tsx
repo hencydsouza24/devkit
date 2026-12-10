@@ -22,14 +22,15 @@ export function StatusReporter({ runtime, documentId }: StatusReporterProps) {
   const dirty = doc?.dirty ?? false;
   const tooLargeToStore = doc?.tooLargeToStore ?? false;
   const { persistent } = runtime;
+  const notSaving = useStore(runtime.saveHealth, (state) => state.failing.length > 0);
 
   const items = useMemo(
     () =>
       buildStatusItems(
         present ? { text, kind, dirty, tooLargeToStore } : null,
-        persistent,
+        { persistent, notSaving },
       ),
-    [present, text, kind, dirty, tooLargeToStore, persistent],
+    [present, text, kind, dirty, tooLargeToStore, persistent, notSaving],
   );
 
   useEffect(() => {

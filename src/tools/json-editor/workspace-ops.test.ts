@@ -164,6 +164,22 @@ describe("showDocument", () => {
     expect(await h.repository.get(oldId)).not.toBeNull();
   });
 
+  it("keeps showing the old document when it cannot be saved before closing", async () => {
+    const stored = await h.repository.create({ name: "Stored", content: "[9]", kind: "library" });
+    const oldId = firstTab().left.documentId;
+    await h.documentsStore.getState().setText(oldId, "[0]");
+    h.failUpdatesFor.add(oldId);
+    const result = await h.ops.showDocument({ tabId: firstTab().id, side: "left" }, stored.id);
+    expect(result).toEqual({
+      ok: false,
+      message: expect.stringMatching(/Could not close “Untitled 1”, so it stays open: disk full/),
+    });
+    expect(firstTab().left.documentId).toBe(oldId);
+    expect(docs()[oldId]?.text).toBe("[0]");
+    expect(docs()[stored.id]).toBeUndefined();
+    expect(h.tabsStore.getState().layout.tabs).toHaveLength(1);
+  });
+
   it("deletes an empty scratch document it replaces", async () => {
     const stored = await h.repository.create({ name: "Stored", kind: "library" });
     const oldId = firstTab().left.documentId;
