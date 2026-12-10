@@ -1,6 +1,8 @@
-import { expect, fireEvent, fn } from "storybook/test";
+import { useState } from "react";
+import { expect, fireEvent, fn, waitFor } from "storybook/test";
 import preview from "../../../.storybook/preview";
-import { TabStrip } from "./tab-strip";
+import { moveItem } from "./move-item";
+import { TabStrip, type TabItem, type TabStripProps } from "./tab-strip";
 
 const tabs = [
   { id: "a", title: "config.json", dirty: false },
@@ -151,5 +153,75 @@ export const ReordersByDragging = meta.story({
     await fireEvent.drop(target, { dataTransfer });
     await expect(args.onReorder).toHaveBeenCalledOnce();
     await expect(args.onReorder).toHaveBeenCalledWith(0, 2);
+  },
+});
+
+export const DescribesItsKeyboardShortcuts = meta.story({
+  play: async ({ canvas }) => {
+    const tab = canvas.getByRole("tab", { name: "config.json" });
+    tab.focus();
+    await expect(tab).toHaveAccessibleDescription(
+      "Press Delete to close, F2 to rename, Alt plus Left or Right Arrow to reorder.",
+    );
+  },
+});
+
+function Stateful(props: TabStripProps) {
+  const [items, setItems] = useState<TabItem[]>(props.tabs);
+  const [activeId, setActiveId] = useState(props.activeId);
+  return (
+    <TabStrip
+      {...props}
+      tabs={items}
+      activeId={activeId}
+      onSelect={setActiveId}
+      onReorder={(from, to) => setItems((current) => moveItem(current, from, to))}
+      onClose={(id) => {
+        const remaining = items.filter((item) => item.id !== id);
+        setItems(remaining);
+        if (id === activeId && remaining[0]) setActiveId(remaining[0].id);
+      }}
+    />
+  );
+}
+
+const focusedTabTitles = () => document.activeElement?.getAttribute("data-tab-id");
+
+export const KeyboardReorderKeepsFocusOnTheMovedTab = meta.story({
+  render: (args) => <Stateful {...args} />,
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("tab", { name: /response\.json/ }).focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await waitFor(() => expect(focusedTabTitles()).toBe("b"));
+    await expect(canvas.getAllByRole("tab").map((tab) => tab.dataset.tabId)).toEqual([
+      "a",
+      "c",
+      "b",
+    ]);
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    await waitFor(() => expect(focusedTabTitles()).toBe("b"));
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    await waitFor(() => expect(focusedTabTitles()).toBe("b"));
+    await expect(canvas.getAllByRole("tab").map((tab) => tab.dataset.tabId)).toEqual([
+      "b",
+      "a",
+      "c",
+    ]);
+  },
+});
+
+export const KeyboardCloseFocusesTheNeighbour = meta.story({
+  render: (args) => <Stateful {...args} />,
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("tab", { name: /response\.json/ }).focus();
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(canvas.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(focusedTabTitles()).toBe("c"));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(canvas.getAllByRole("tab")).toHaveLength(1));
+    await waitFor(() => expect(focusedTabTitles()).toBe("a"));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(canvas.queryAllByRole("tab")).toHaveLength(0));
+    await expect(document.activeElement).toBe(document.body);
   },
 });

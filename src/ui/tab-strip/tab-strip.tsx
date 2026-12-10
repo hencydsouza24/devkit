@@ -1,5 +1,12 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { Button } from "@/ui/button/button";
 import { InlineRename } from "@/ui/inline-rename/inline-rename";
 
@@ -42,6 +49,7 @@ export function TabStrip({
   const [renaming, setRenaming] = useState<Renaming | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
+  const hintId = useId();
   const renamingTab = renaming ? tabs.find((tab) => tab.id === renaming.id) : undefined;
 
   function startRename(id: string, tabElement: HTMLElement) {
@@ -52,11 +60,27 @@ export function TabStrip({
     setRenaming({ id, left: tabBox.left - stripBox.left, width: Math.max(tabBox.width, 160) });
   }
 
+  function tabElement(id: string) {
+    return stripRef.current?.querySelector<HTMLElement>(
+      `[role="tab"][data-tab-id="${CSS.escape(id)}"]`,
+    );
+  }
+
   function endRename(id: string) {
     setRenaming(null);
-    stripRef.current
-      ?.querySelector<HTMLElement>(`[role="tab"][data-tab-id="${CSS.escape(id)}"]`)
-      ?.focus();
+    tabElement(id)?.focus();
+  }
+
+  // The parent applies the change after our callback returns, so look at the DOM afterwards.
+  function focusAfterReorder(id: string) {
+    queueMicrotask(() => tabElement(id)?.focus());
+  }
+
+  function focusAfterClose(closedId: string, neighbourId: string | undefined) {
+    queueMicrotask(() => {
+      if (neighbourId !== undefined && tabElement(closedId) === null)
+        tabElement(neighbourId)?.focus();
+    });
   }
 
   function onTabKeyDown(
@@ -68,10 +92,14 @@ export function TabStrip({
       event.preventBaseUIHandler?.();
       event.preventDefault();
       const to = index + (event.key === "ArrowLeft" ? -1 : 1);
-      if (to >= 0 && to < tabs.length) onReorder(index, to);
+      if (to >= 0 && to < tabs.length) {
+        onReorder(index, to);
+        focusAfterReorder(tab.id);
+      }
     } else if (event.key === "Delete") {
       event.preventDefault();
       onClose(tab.id);
+      focusAfterClose(tab.id, (tabs[index + 1] ?? tabs[index - 1])?.id);
     } else if (event.key === "F2") {
       event.preventDefault();
       startRename(tab.id, event.currentTarget);
@@ -120,6 +148,7 @@ export function TabStrip({
                   value={tab.id}
                   data-tab-id={tab.id}
                   aria-keyshortcuts="Delete F2 Alt+ArrowLeft Alt+ArrowRight"
+                  aria-describedby={hintId}
                   onDoubleClick={(event) => startRename(tab.id, event.currentTarget)}
                   onKeyDown={(event) => onTabKeyDown(event, tab, index)}
                   className="flex h-8 max-w-52 items-center gap-2 border-b-2 border-transparent pl-3 pr-1.5 text-sm text-ink aria-selected:border-accent aria-selected:font-bold"
@@ -156,6 +185,9 @@ export function TabStrip({
           })}
         </Tabs.List>
       </Tabs.Root>
+      <p id={hintId} className="sr-only">
+        Press Delete to close, F2 to rename, Alt plus Left or Right Arrow to reorder.
+      </p>
       {renaming && renamingTab ? (
         <div
           className="absolute bottom-1 z-10 flex h-8 items-center bg-panel px-1"

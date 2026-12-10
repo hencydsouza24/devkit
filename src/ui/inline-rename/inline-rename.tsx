@@ -1,5 +1,5 @@
 import { Input } from "@base-ui/react/input";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 
 export interface InlineRenameProps {
   value: string;
@@ -18,6 +18,12 @@ export function InlineRename({
 }: InlineRenameProps) {
   const [invalid, setInvalid] = useState(false);
   const finished = useRef(false);
+  const focusAndSelect = useCallback((element: HTMLElement | null) => {
+    if (element instanceof HTMLInputElement) {
+      element.focus();
+      element.select();
+    }
+  }, []);
 
   function finish(name: string) {
     if (finished.current) return;
@@ -51,12 +57,7 @@ export function InlineRename({
   const state = invalid ? "border-2 border-dashed border-error" : "border border-accent";
   return (
     <Input
-      ref={(element) => {
-        if (element instanceof HTMLInputElement) {
-          element.focus();
-          element.select();
-        }
-      }}
+      ref={focusAndSelect}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
       defaultValue={value}
