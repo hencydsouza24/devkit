@@ -17,6 +17,7 @@ interface HarnessProps {
   revealPath?: JsonPath;
   repair?: boolean;
   decorateOnDemand?: boolean;
+  onDecorate?: (path: JsonPath) => void;
   onTextChange?: (text: string) => void;
 }
 
@@ -27,10 +28,12 @@ function Harness({
   revealPath,
   repair = false,
   decorateOnDemand = false,
+  onDecorate,
   onTextChange,
 }: HarnessProps) {
   const [text, setText] = useState(initialText);
   const [marked, setMarked] = useState(false);
+  const [renders, setRenders] = useState(0);
   const [mode, setMode] = useState<EditorMode>(initialMode);
   const editor = useRef<JsonEditorHandle>(null);
 
@@ -46,6 +49,9 @@ function Harness({
         <Button variant="secondary" onClick={() => editor.current?.focus()}>
           Focus editor
         </Button>
+        <Button variant="secondary" onClick={() => setRenders(renders + 1)}>
+          Rerender {renders}
+        </Button>
         {decorateOnDemand ? (
           <Button variant="secondary" onClick={() => setMarked(true)}>
             Mark changes
@@ -57,15 +63,20 @@ function Harness({
           </Button>
         ) : null}
         {revealPath ? (
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              await editor.current?.expand(revealPath);
-              await editor.current?.scrollTo(revealPath);
-            }}
-          >
-            Reveal
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => editor.current?.expand(revealPath)}
+            >
+              Expand path
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => editor.current?.scrollTo(revealPath)}
+            >
+              Scroll to path
+            </Button>
+          </>
         ) : null}
       </div>
       <output aria-label="Current text" className="sr-only">
@@ -79,8 +90,15 @@ function Harness({
           ariaLabel="Spike document"
           onModeChange={setMode}
           decorate={
-            decorateOnDemand ? (marked ? decorate : undefined) : decorate
+            decorateOnDemand && !marked
+              ? undefined
+              : decorate &&
+                ((path) => {
+                  onDecorate?.(path);
+                  return decorate(path);
+                })
           }
+          decorationKey={Number(marked)}
           onTextChange={(next) => {
             setText(next);
             onTextChange?.(next);
@@ -115,10 +133,11 @@ const meta = preview.meta({
   ],
 });
 
-const undoChord =
+const modifier =
   typeof navigator !== "undefined" && navigator.platform.includes("Mac")
-    ? "{Meta>}z{/Meta}"
-    : "{Control>}z{/Control}";
+    ? "Meta"
+    : "Control";
+const chord = (key: string) => `{${modifier}>}${key}{/${modifier}}`;
 
 export const UndoAcrossModeSwitch = meta.story({
   args: { initialText: '{"a":1}', initialMode: "text" },
@@ -130,7 +149,7 @@ export const UndoAcrossModeSwitch = meta.story({
       await userEvent.click(
         canvas.getByRole("button", { name: "Focus editor" }),
       );
-      await userEvent.keyboard(undoChord);
+      await userEvent.keyboard(chord("z"));
     };
 
     const editor = await canvas.findByRole("textbox", {
@@ -177,16 +196,26 @@ export const DecorationAndScroll = meta.story({
         .getBoundingClientRect();
       return box.top >= frame.top && box.bottom <= frame.bottom;
     };
-    const before = canvas.queryByText("deep");
-    await expect(before === null || !inView(before)).toBe(true);
 
-    await userEvent.click(canvas.getByRole("button", { name: "Reveal" }));
+    // The engine expands small documents by default; collapse "z" the way a
+    // user does so the target node is genuinely not rendered.
+    await userEvent.click(
+      canvasElement.querySelector('[data-path="%2Fz"] .jse-expand')!,
+    );
+    await waitFor(() => expect(canvas.queryByText("deep")).toBeNull());
+
+    await userEvent.click(canvas.getByRole("button", { name: "Expand path" }));
     const key = await canvas.findByText("deep");
+    await expect(key).toBeInTheDocument();
+
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Scroll to path" }),
+    );
     await waitFor(() => expect(inView(key)).toBe(true));
   },
 });
 
-export const DecorationUpdatesLater = meta.story({
+export const DecorationKeyRefreshesDecorations = meta.story({
   args: {
     initialMode: "tree",
     initialText: '{"a":1,"b":2}',
@@ -203,6 +232,36 @@ export const DecorationUpdatesLater = meta.story({
   },
 });
 
+export const UnstableDecorateDoesNotRefresh = meta.story({
+  args: {
+    initialMode: "tree",
+    initialText: '{"a":1,"b":2}',
+    decorate: (path) => (path.join(".") === "a" ? "diff-added" : undefined),
+    onDecorate: fn(),
+  },
+  play: async ({ args, canvas, canvasElement, userEvent }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector(".diff-added")).not.toBeNull(),
+    );
+    const callsAfterMount = (args.onDecorate as ReturnType<typeof fn>).mock
+      .calls.length;
+    await expect(callsAfterMount).toBeGreaterThan(0);
+
+    // Every click re-renders the parent with a brand new inline decorate.
+    for (const count of [1, 2, 3]) {
+      await userEvent.click(
+        canvas.getByRole("button", { name: `Rerender ${count - 1}` }),
+      );
+      await canvas.findByRole("button", { name: `Rerender ${count}` });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    await expect(
+      (args.onDecorate as ReturnType<typeof fn>).mock.calls.length,
+    ).toBe(callsAfterMount);
+  },
+});
+
 export const LosslessRoundTrip = meta.story({
   args: {
     initialMode: "tree",
@@ -214,7 +273,7 @@ export const LosslessRoundTrip = meta.story({
     const value = canvas.getByText("v");
     await userEvent.click(value);
     await userEvent.keyboard("{Enter}");
-    await userEvent.keyboard("{Control>}a{/Control}w{Enter}");
+    await userEvent.keyboard("{Backspace}w{Enter}");
     await waitFor(() => expect(args.onTextChange).toHaveBeenCalled());
     const text = lastCall(args.onTextChange as ReturnType<typeof fn>);
     await expect(text).toContain("12345678901234567890");

@@ -27,6 +27,9 @@ export interface JsonEditorProps {
   onModeChange?: (mode: EditorMode) => void;
   readOnly?: boolean;
   decorate?: (path: JsonPath) => string | undefined;
+  // Hosts bump decorationKey when the decoration result changes; a new
+  // decorate identity alone never refreshes the tree.
+  decorationKey?: string | number;
   ref?: Ref<JsonEditorHandle>;
 }
 
@@ -61,11 +64,13 @@ export function JsonEditor({
   onModeChange,
   readOnly = false,
   decorate,
+  decorationKey,
   ref,
 }: JsonEditorProps) {
   const target = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const editorText = useRef(text);
+  const appliedDecorationKey = useRef(decorationKey);
   const latest = useRef({
     text,
     mode,
@@ -136,10 +141,12 @@ export function JsonEditor({
   }, [text]);
 
   useEffect(() => {
+    if (appliedDecorationKey.current === decorationKey) return;
+    appliedDecorationKey.current = decorationKey;
     engine.current?.updateProps({
-      onClassName: (path) => decorate?.(path.map(String)),
+      onClassName: (path) => latest.current.decorate?.(path.map(String)),
     });
-  }, [decorate]);
+  }, [decorationKey]);
 
   useImperativeHandle(ref, () => ({
     async expand(path) {
