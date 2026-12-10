@@ -10,6 +10,7 @@ import {
   type FileActions,
   type FilesPort,
 } from "@/tools/json-editor/file-actions";
+import { createCompareOptionsStore, type CompareOptionsStore } from "@/tools/json-editor/compare-options";
 import { createSettingsStore, type SettingsStore } from "@/tools/json-editor/settings";
 import { startPersistence, type Persistence } from "@/tools/json-editor/store/persistence";
 import { createSaveHealthStore, type SaveHealthStore } from "@/tools/json-editor/store/save-health";
@@ -32,6 +33,8 @@ export interface WorkspaceRuntime extends Persistence {
   recentFiles: RecentFilesRepository;
   files: FilesPort;
   settings: SettingsStore;
+  /** The compare view and the text diff options, persisted. */
+  compareOptions: CompareOptionsStore;
   /** Which documents the library failed to save; the UI shows a notice while any do. */
   saveHealth: SaveHealthStore;
   persistent: boolean;
@@ -44,7 +47,7 @@ export interface WorkspaceRuntime extends Persistence {
 export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRuntime> {
   const { documents, workspaceState, recentFiles, files, persistent, onError } = input;
   const saveHealth = createSaveHealthStore();
-  const [persistence, settings] = await Promise.all([
+  const [persistence, settings, compareOptions] = await Promise.all([
     startPersistence({
       documents,
       workspaceState,
@@ -56,6 +59,7 @@ export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRunti
       onSaved: (id) => saveHealth.getState().record({ type: "saved", id }),
     }),
     createSettingsStore(workspaceState, onError),
+    createCompareOptionsStore(workspaceState, onError),
   ]);
   const ops = createWorkspaceOps({ ...persistence, repository: documents });
   return {
@@ -64,6 +68,7 @@ export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRunti
     recentFiles,
     files,
     settings,
+    compareOptions,
     saveHealth,
     persistent,
     ops,
