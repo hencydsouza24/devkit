@@ -10,13 +10,15 @@ import { Button } from "@/ui/button/button";
 interface ProbeProps {
   /** Called after every commit of the component that calls `useCompare`. */
   onCommit(): void;
+  /** Whether the text view is showing, which pauses the data compare. */
+  paused?: boolean;
 }
 
-function Probe({ loading, onCommit }: ProbeProps & { loading: Promise<WorkspaceRuntime> }) {
+function Probe({ loading, onCommit, paused }: ProbeProps & { loading: Promise<WorkspaceRuntime> }) {
   const runtime = use(loading);
   const layout = useStore(runtime.tabsStore, (state) => state.layout);
   const tab = layout.tabs.find((item) => item.id === layout.activeTabId);
-  const compare = useCompare(runtime, tab, 50);
+  const compare = useCompare(runtime, tab, 50, paused);
   const [typed, setTyped] = useState(0);
   useEffect(() => {
     onCommit();
@@ -44,11 +46,11 @@ function Probe({ loading, onCommit }: ProbeProps & { loading: Promise<WorkspaceR
   );
 }
 
-function Harness({ onCommit }: ProbeProps) {
+function Harness({ onCommit, paused }: ProbeProps) {
   const [loading] = useState(() => createStoryRuntime({}));
   return (
     <Suspense fallback={<p>Loading</p>}>
-      <Probe loading={loading} onCommit={onCommit} />
+      <Probe loading={loading} onCommit={onCommit} paused={paused} />
     </Suspense>
   );
 }
@@ -86,5 +88,20 @@ export const TypingRendersWhileCompareIsOn = meta.story({
     await settle();
     // Two commits per click (the probe's state, the subscribed text) plus the settled debounce.
     await expect((args.onCommit as ReturnType<typeof fn>).mock.calls.length - before).toBeGreaterThan(5);
+  },
+});
+
+export const TypingDoesNotRenderWhileTheTextViewPausesCompare = meta.story({
+  args: { paused: true },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Enable compare" }));
+    await settle();
+    const type = canvas.getByRole("button", { name: "Type in the left document" });
+    const before = (args.onCommit as ReturnType<typeof fn>).mock.calls.length;
+    for (let i = 0; i < 5; i++) await userEvent.click(type);
+    await settle();
+    // Compare is on but paused: it neither subscribes to the texts nor computes, so only the probe's own state renders.
+    await expect(canvas.getByLabelText("Compare status")).toHaveTextContent("off");
+    await expect((args.onCommit as ReturnType<typeof fn>).mock.calls.length - before).toBe(5);
   },
 });

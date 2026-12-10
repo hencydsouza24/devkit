@@ -1,7 +1,7 @@
 import { Button } from "@/ui/button/button";
 import { Switch } from "@/ui/switch/switch";
 
-interface ToggleProps {
+export interface ToggleProps {
   checked: boolean;
   disabled: boolean;
   onChange(on: boolean): void;
@@ -14,7 +14,7 @@ export interface WorkspaceToolbarProps {
   compare: ToggleProps;
 }
 
-function Toggle({ label, ariaLabel, props }: { label: string; ariaLabel: string; props: ToggleProps }) {
+export function Toggle({ label, ariaLabel, props }: { label: string; ariaLabel: string; props: ToggleProps }) {
   return (
     <label className="inline-flex items-center gap-2 text-sm text-ink">
       <Switch

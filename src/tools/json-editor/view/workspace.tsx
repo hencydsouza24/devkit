@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
+import { useRef, useState, type ComponentType } from "react";
 import { useStore } from "zustand";
 import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
 import type { OpenFileResult } from "@/tools/json-editor/file-actions";
@@ -15,8 +15,11 @@ import { CompareStatus } from "@/tools/json-editor/view/compare-status";
 import { LibrarySidebar } from "@/tools/json-editor/view/library-sidebar";
 import { Notice } from "@/tools/json-editor/view/notice";
 import { EditorPanel } from "@/tools/json-editor/view/panel";
+import { TextDiffInPlaceOf } from "@/tools/json-editor/view/text-diff-panel";
 import { LIBRARY_QUERY_KEY, RECENT_FILES_QUERY_KEY } from "@/tools/json-editor/view/queries";
 import { StatusReporter } from "@/tools/json-editor/view/status-reporter";
+import { useCompareView } from "@/tools/json-editor/view/use-compare-view";
+import { useFileDrop } from "@/tools/json-editor/view/use-file-drop";
 import { useCompare } from "@/tools/json-editor/view/use-compare";
 import { useTabItems } from "@/tools/json-editor/view/use-tab-items";
 import {
@@ -60,7 +63,8 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   const tab = layout.tabs.find((item) => item.id === layout.activeTabId);
   const side: PanelSide = focusedSide === "right" && tab?.right ? "right" : "left";
   const focused: PanelRef | null = tab ? { tabId: tab.id, side } : null;
-  const compare = useCompare(runtime, tab, compareDelayMs);
+  const { compareView, setCompareView, textDiffTab } = useCompareView(runtime, tab);
+  const compare = useCompare(runtime, tab, compareDelayMs, textDiffTab !== null);
   const focusedDocumentId = tab ? (side === "right" ? tab.right?.documentId : tab.left.documentId) : null;
 
   function refreshLibrary() {
@@ -147,35 +151,16 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     refreshRecentFiles();
   }
 
-  const handleDrop = useEffectEvent((paths: string[]) => {
-    const [first, ...rest] = paths;
-    if (first === undefined || !focused) return;
-    openPath(first, focused);
-    for (const path of rest) void perform(() => fileActions.openFileInNewTab(path));
-  });
-  const reportDropUnavailable = useEffectEvent((error: unknown) => {
-    setNotice(`Dropping files onto the window is unavailable: ${message(error)}`);
-  });
-
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    let cancelled = false;
-    // The adapter can also throw before returning a promise (outside the Tauri webview).
-    async function listen() {
-      try {
-        const unlisten = await files.onFilesDropped((paths) => handleDrop(paths));
-        if (cancelled) unlisten();
-        else stop = unlisten;
-      } catch (error) {
-        reportDropUnavailable(error);
-      }
-    }
-    void listen();
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
-  }, [files]);
+  useFileDrop(
+    files,
+    (paths) => {
+      const [first, ...rest] = paths;
+      if (first === undefined || !focused) return;
+      openPath(first, focused);
+      for (const path of rest) void perform(() => fileActions.openFileInNewTab(path));
+    },
+    (error) => setNotice(`Dropping files onto the window is unavailable: ${message(error)}`),
+  );
 
   function setMode(ref: PanelRef, mode: PanelMode) {
     tabsStore.getState().setLayout(setPanelMode(tabsStore.getState().layout, ref, mode));
@@ -250,7 +235,11 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
           onChange: (on) => void perform(() => compare.setEnabled(on).then(() => undefined)),
         }}
       />
-      <CompareStatus compare={compare} />
+      <CompareStatus
+        compare={compare}
+        view={compareView}
+        onViewChange={setCompareView}
+      />
       {notice ? <Notice status="error" message={notice} onDismiss={() => setNotice(null)} /> : null}
       <div className="flex min-h-0 flex-1 gap-5 p-5">
         {libraryOpen ? (
@@ -287,8 +276,10 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
             aria-label={tabItems.find((item) => item.id === tab.id)?.title}
             className="flex min-h-0 min-w-0 flex-1 gap-5"
           >
-            {renderPanel("left", tab.left.documentId, tab.left.mode, tab.id)}
-            {tab.right ? renderPanel("right", tab.right.documentId, tab.right.mode, tab.id) : null}
+            <TextDiffInPlaceOf runtime={runtime} tab={textDiffTab} delayMs={compareDelayMs}>
+              {renderPanel("left", tab.left.documentId, tab.left.mode, tab.id)}
+              {tab.right ? renderPanel("right", tab.right.documentId, tab.right.mode, tab.id) : null}
+            </TextDiffInPlaceOf>
           </div>
         ) : null}
       </div>

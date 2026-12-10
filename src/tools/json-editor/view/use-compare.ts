@@ -57,25 +57,28 @@ export function useCompare(
   runtime: WorkspaceRuntime,
   tab: TabLayout | undefined,
   recomputeDelayMs: number = RECOMPUTE_DELAY_MS,
+  /** The text view is showing: the data compare neither subscribes to the texts nor computes. */
+  paused = false,
 ): CompareController {
   const { tabsStore, documentsStore, ops } = runtime;
   const leftId = tab?.left.documentId;
   const rightId = tab?.right?.documentId;
   const enabled = Boolean(tab?.right && tab.compare);
+  const live = enabled && !paused;
   // With compare off the selectors return a constant, so typing never re-renders the workspace from here.
   const leftText = useStore(documentsStore, (s) =>
-    enabled && leftId ? (s.documents[leftId]?.text ?? "") : "",
+    live && leftId ? (s.documents[leftId]?.text ?? "") : "",
   );
   const rightText = useStore(documentsStore, (s) =>
-    enabled && rightId ? (s.documents[rightId]?.text ?? "") : "",
+    live && rightId ? (s.documents[rightId]?.text ?? "") : "",
   );
   const texts = useMemo(() => ({ leftText, rightText }), [leftText, rightText]);
-  const debounced = useDebouncedValue(texts, recomputeDelayMs, `${tab?.id}:${leftId}:${rightId}:${enabled}`);
+  const debounced = useDebouncedValue(texts, recomputeDelayMs, `${tab?.id}:${leftId}:${rightId}:${live}`);
   const settled = debounced.value;
   // The summary and the highlights come from the text as it was a moment ago: until it settles
   // the highlights are hidden, since none is better than ones that may point at the wrong nodes.
-  const stale = enabled && debounced.pending;
-  const state = useMemo(() => deriveCompareState({ enabled, ...settled }), [enabled, settled]);
+  const stale = live && debounced.pending;
+  const state = useMemo(() => deriveCompareState({ enabled: live, ...settled }), [live, settled]);
   const ordered = useMemo(
     () => (state.status === "ready" ? orderEntries(state.result.entries) : []),
     [state],
