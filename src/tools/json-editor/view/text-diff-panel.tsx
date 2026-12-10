@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { TextDiffTab } from "@/tools/json-editor/view/use-compare-view";
 import { toUnifiedPatch } from "@/tools/json-editor/logic/text-diff";
@@ -10,11 +10,17 @@ import { useTextDiff } from "@/tools/json-editor/view/use-text-diff";
 import type { Status } from "@/ui/status-badge/status-badge";
 import { TextDiffView } from "@/ui/text-diff-view/text-diff-view";
 
+export interface DiffStepHandle {
+  next(): void;
+  previous(): void;
+}
+
 export interface TextDiffPanelProps {
   runtime: WorkspaceRuntime;
   tab: TextDiffTab;
   /** How long a text change waits before the diff recomputes. */
   delayMs?: number;
+  navRef?: RefObject<DiffStepHandle | null>;
 }
 
 interface Message {
@@ -29,10 +35,18 @@ function errorText(error: unknown): string {
 }
 
 /** The text compare view: one full-width diff of both documents, in place of the two editors. */
-export function TextDiffPanel({ runtime, tab, delayMs }: TextDiffPanelProps) {
+export function TextDiffPanel({ runtime, tab, delayMs, navRef }: TextDiffPanelProps) {
   const diff = useTextDiff(runtime, tab, delayMs);
   const [message, setMessage] = useState<Message | null>(null);
   const { options, state, pending } = diff;
+
+  useEffect(() => {
+    if (!navRef) return;
+    navRef.current = { next: diff.next, previous: diff.previous };
+    return () => {
+      navRef.current = null;
+    };
+  }, [navRef, diff.next, diff.previous]);
   const ready = state.status === "ready" ? state : null;
   const wrapUnavailable =
     ready && !diff.wrapAllowed

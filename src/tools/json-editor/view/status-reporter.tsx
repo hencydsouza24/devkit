@@ -7,10 +7,11 @@ import { buildStatusItems } from "@/tools/json-editor/view/status-items";
 export interface StatusReporterProps {
   runtime: WorkspaceRuntime;
   documentId: string | null;
+  missingOnDisk?: boolean;
 }
 
 /** Publishes the focused document's state to the shell's status strip. Renders nothing. */
-export function StatusReporter({ runtime, documentId }: StatusReporterProps) {
+export function StatusReporter({ runtime, documentId, missingOnDisk = false }: StatusReporterProps) {
   const doc = useStore(runtime.documentsStore, (state) =>
     documentId === null ? undefined : state.documents[documentId],
   );
@@ -27,10 +28,10 @@ export function StatusReporter({ runtime, documentId }: StatusReporterProps) {
   const items = useMemo(
     () =>
       buildStatusItems(
-        present ? { text, kind, dirty, tooLargeToStore } : null,
+        present ? { text, kind, dirty, tooLargeToStore, missingOnDisk } : null,
         { persistent, notSaving },
       ),
-    [present, text, kind, dirty, tooLargeToStore, persistent, notSaving],
+    [present, text, kind, dirty, tooLargeToStore, missingOnDisk, persistent, notSaving],
   );
 
   useEffect(() => {

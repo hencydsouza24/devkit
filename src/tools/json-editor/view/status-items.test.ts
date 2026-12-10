@@ -116,4 +116,14 @@ describe("buildStatusItems", () => {
     ]);
     expect(buildStatusItems(null, { persistent: true, notSaving: false })).toEqual([]);
   });
+
+  it("reports when a file document is missing on disk", () => {
+    const items = input({ kind: "file", missingOnDisk: true });
+    expect(byId(items, "file-missing")).toEqual({
+      id: "file-missing",
+      label: "File missing on disk: use Save As to save elsewhere",
+      status: "error",
+    });
+    expect(byId(items, "file")).toBeUndefined();
+  });
 });

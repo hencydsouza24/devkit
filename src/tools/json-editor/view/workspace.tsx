@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState, type ComponentType } from "react";
+import { useCallback, useRef, useState, type ComponentType } from "react";
 import { useStore } from "zustand";
+import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
+import { sha256Hex } from "@/tools/json-editor/logic/content";
 import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
 import type { OpenFileResult } from "@/tools/json-editor/file-actions";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
@@ -12,16 +14,24 @@ import {
 import type { PanelMode } from "@/tools/json-editor/store/layout";
 import type { OpResult } from "@/tools/json-editor/workspace-ops";
 import { CompareStatus } from "@/tools/json-editor/view/compare-status";
+import {
+  checkOpenFilesOnDisk,
+  reloadFromDisk,
+  type DiskConflict,
+} from "@/tools/json-editor/view/disk-watch";
 import { LibrarySidebar } from "@/tools/json-editor/view/library-sidebar";
 import { Notice } from "@/tools/json-editor/view/notice";
 import { EditorPanel } from "@/tools/json-editor/view/panel";
-import { TextDiffInPlaceOf } from "@/tools/json-editor/view/text-diff-panel";
+import { ShortcutHelp } from "@/tools/json-editor/view/shortcut-help";
+import { createWorkspaceBindings } from "@/tools/json-editor/view/shortcuts";
+import { TextDiffInPlaceOf, type DiffStepHandle } from "@/tools/json-editor/view/text-diff-panel";
 import { LIBRARY_QUERY_KEY, RECENT_FILES_QUERY_KEY } from "@/tools/json-editor/view/queries";
 import { StatusReporter } from "@/tools/json-editor/view/status-reporter";
 import { useCompareView } from "@/tools/json-editor/view/use-compare-view";
 import { useFileDrop } from "@/tools/json-editor/view/use-file-drop";
 import { useCompare } from "@/tools/json-editor/view/use-compare";
 import { useTabItems } from "@/tools/json-editor/view/use-tab-items";
+import { useWindowLifecycle } from "@/tools/json-editor/view/use-window-lifecycle";
 import {
   WorkspaceDialogs,
   type PendingDialog,
@@ -49,10 +59,15 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   const layout = useStore(tabsStore, (state) => state.layout);
   const tabItems = useTabItems(runtime, layout);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusedSide, setFocusedSide] = useState<PanelSide>("left");
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingDialog | null>(null);
+  const [missingIds, setMissingIds] = useState<ReadonlySet<string>>(() => new Set());
   const stripRef = useRef<HTMLDivElement>(null);
+  const textDiffNavRef = useRef<DiffStepHandle | null>(null);
+  const acknowledgedHashesRef = useRef<Map<string, string>>(new Map());
+  const conflictQueueRef = useRef<DiskConflict[]>([]);
 
   const { data: recentFiles = [] } = useQuery({
     queryKey: RECENT_FILES_QUERY_KEY,
@@ -74,6 +89,79 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   function refreshRecentFiles() {
     void queryClient.invalidateQueries({ queryKey: RECENT_FILES_QUERY_KEY });
   }
+
+  const updateMissing = useCallback((documentId: string, missing: boolean) => {
+    setMissingIds((prev) => {
+      if (prev.has(documentId) === missing) return prev;
+      const next = new Set(prev);
+      if (missing) next.add(documentId);
+      else next.delete(documentId);
+      return next;
+    });
+  }, []);
+
+  const showNextConflict = useCallback(() => {
+    const next = conflictQueueRef.current.shift();
+    if (!next) return;
+    setPending({
+      kind: "disk-conflict",
+      open: true,
+      name: next.name,
+      proceed: () => {
+        void reloadFromDisk(
+          { documentsStore: runtime.documentsStore, files, onMissingChange: updateMissing },
+          next.documentId,
+          next.sourcePath,
+        )
+          .catch((error) => setNotice(message(error)))
+          .finally(showNextConflict);
+      },
+      cancel: () => {
+        acknowledgedHashesRef.current.set(next.documentId, next.diskHash);
+        showNextConflict();
+      },
+    });
+  }, [files, runtime.documentsStore, updateMissing]);
+
+  const onFocusCheck = useCallback(async () => {
+    await checkOpenFilesOnDisk({
+      documentsStore: runtime.documentsStore,
+      files,
+      sha256: sha256Hex,
+      acknowledgedHashes: acknowledgedHashesRef.current,
+      onMissingChange: updateMissing,
+      onConflict: (conflict) => {
+        const queued = conflictQueueRef.current.some((c) => c.documentId === conflict.documentId);
+        if (!queued) conflictQueueRef.current.push(conflict);
+      },
+      onError: (error) => console.error("devkit disk watch:", error),
+    });
+    setPending((current) => {
+      if (current?.open) return current;
+      const next = conflictQueueRef.current.shift();
+      if (!next) return current;
+      return {
+        kind: "disk-conflict",
+        open: true,
+        name: next.name,
+        proceed: () => {
+          void reloadFromDisk(
+            { documentsStore: runtime.documentsStore, files, onMissingChange: updateMissing },
+            next.documentId,
+            next.sourcePath,
+          )
+            .catch((error) => setNotice(message(error)))
+            .finally(showNextConflict);
+        },
+        cancel: () => {
+          acknowledgedHashesRef.current.set(next.documentId, next.diskHash);
+          showNextConflict();
+        },
+      };
+    });
+  }, [files, runtime.documentsStore, showNextConflict, updateMissing]);
+
+  useWindowLifecycle({ runtime, onFocusCheck });
 
   async function perform(task: () => Promise<OpResult | OpenFileResult | undefined>) {
     setNotice(null);
@@ -97,9 +185,9 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     if (!pending) return;
     setPending({ ...pending, open: false });
     if (confirmed) pending.proceed();
+    else pending.cancel?.();
   }
 
-  // The tab strip refocuses a neighbour only when a tab vanishes synchronously; closing is async.
   function focusActiveTab() {
     if (document.activeElement && document.activeElement !== document.body) return;
     stripRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
@@ -110,9 +198,6 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     focusActiveTab();
   }
 
-  // Panel actions take the panel that rendered the control. The focused side is only for
-  // actions with no panel context (a drop, the library, the status strip): WebKit does not
-  // focus a button on click, so it cannot say which panel's button was pressed.
   function openPath(path: string, ref: PanelRef) {
     confirmDiscard(ops.exclusiveToPanel(ref), () => {
       void perform(() => fileActions.openFileInPanel(ref, path));
@@ -132,9 +217,11 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     setNotice(null);
     try {
       const result = await fileActions.saveDocument(documentId, options);
-      if (result.status === "conflict") {
+      if (result.status === "saved") {
+        updateMissing(documentId, false);
+        acknowledgedHashesRef.current.delete(documentId);
+      } else if (result.status === "conflict") {
         const name = runtime.documentsStore.getState().documents[documentId]?.name ?? "This file";
-        // A conflict only arises when saving to the document's own path, so Save As needs no new dialog.
         setPending({
           kind: "overwrite",
           open: true,
@@ -177,6 +264,57 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     confirmDiscard(ops.exclusiveToPanel(ref), () => void perform(() => ops.removeRightPanel(tab.id)));
   }
 
+  useShortcuts(
+    createWorkspaceBindings({
+      newTab: () => void perform(async () => void (await ops.newTab())),
+      closeTab: () => {
+        if (tab) confirmDiscard(ops.exclusiveToTab(tab.id), () => void closeTab(tab.id));
+      },
+      openFile: () => {
+        if (focused) void chooseFileToOpen(focused);
+      },
+      save: () => {
+        if (focusedDocumentId) void save(focusedDocumentId, { as: false });
+      },
+      saveAs: () => {
+        if (focusedDocumentId) void save(focusedDocumentId, { as: true });
+      },
+      toggleCompare: () => {
+        if (tab) void perform(() => compare.setEnabled(!compare.enabled).then(() => undefined));
+      },
+      switchCompareView: () => {
+        if (!tab) return;
+        const nextView = compareView === "data" ? "text" : "data";
+        if (!compare.enabled) void perform(() => compare.setEnabled(true).then(() => undefined));
+        setCompareView(nextView);
+      },
+      nextDiff: () => {
+        if (!compare.enabled) return;
+        if (compareView === "text") textDiffNavRef.current?.next();
+        else compare.next();
+      },
+      previousDiff: () => {
+        if (!compare.enabled) return;
+        if (compareView === "text") textDiffNavRef.current?.previous();
+        else compare.previous();
+      },
+      focusLeft: () => {
+        setFocusedSide("left");
+        compare.handles.left.current?.focus();
+      },
+      focusRight: () => {
+        if (!tab?.right) return;
+        setFocusedSide("right");
+        compare.handles.right.current?.focus();
+      },
+      switchMode: () => {
+        if (!tab || !focused) return;
+        const currentMode = side === "right" ? tab.right?.mode : tab.left.mode;
+        if (currentMode) setMode(focused, currentMode === "text" ? "tree" : "text");
+      },
+    }),
+  );
+
   function renderPanel(panelSide: PanelSide, documentId: string, mode: PanelMode, tabId: string) {
     const ref: PanelRef = { tabId, side: panelSide };
     return (
@@ -208,7 +346,11 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <StatusReporter runtime={runtime} documentId={focusedDocumentId ?? null} />
+      <StatusReporter
+        runtime={runtime}
+        documentId={focusedDocumentId ?? null}
+        missingOnDisk={focusedDocumentId ? missingIds.has(focusedDocumentId) : false}
+      />
       {tab ? (
         <div ref={stripRef}>
           <TabStrip
@@ -234,7 +376,10 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
           disabled: !tab,
           onChange: (on) => void perform(() => compare.setEnabled(on).then(() => undefined)),
         }}
+        shortcutsOpen={shortcutsOpen}
+        onToggleShortcuts={() => setShortcutsOpen((open) => !open)}
       />
+      {shortcutsOpen ? <ShortcutHelp /> : null}
       <CompareStatus
         compare={compare}
         view={compareView}
@@ -276,7 +421,7 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
             aria-label={tabItems.find((item) => item.id === tab.id)?.title}
             className="flex min-h-0 min-w-0 flex-1 gap-5"
           >
-            <TextDiffInPlaceOf runtime={runtime} tab={textDiffTab} delayMs={compareDelayMs}>
+            <TextDiffInPlaceOf runtime={runtime} tab={textDiffTab} delayMs={compareDelayMs} navRef={textDiffNavRef}>
               {renderPanel("left", tab.left.documentId, tab.left.mode, tab.id)}
               {tab.right ? renderPanel("right", tab.right.documentId, tab.right.mode, tab.id) : null}
             </TextDiffInPlaceOf>

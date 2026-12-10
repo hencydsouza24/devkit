@@ -3,7 +3,9 @@ import { byteLength, parseJson, SIZE_LIMITS } from "@/tools/json-editor/logic/co
 import type { LiveDocument } from "@/tools/json-editor/store/documents-store";
 import { formatSize } from "@/ui/library-list/format-size";
 
-export type StatusDocument = Pick<LiveDocument, "text" | "kind" | "dirty" | "tooLargeToStore">;
+export type StatusDocument = Pick<LiveDocument, "text" | "kind" | "dirty" | "tooLargeToStore"> & {
+  missingOnDisk?: boolean;
+};
 
 export interface LibraryHealth {
   /** False when the library database is unavailable and the tool runs in memory. */
@@ -61,11 +63,19 @@ export function buildStatusItems(
     items.push(...validity(doc.text, bytes));
     items.push({ id: "size", label: formatSize(bytes) });
     if (doc.kind === "file") {
-      items.push(
-        doc.dirty
-          ? { id: "file", label: "Unsaved changes to file", status: "pending" }
-          : { id: "file", label: "Saved to file", status: "valid" },
-      );
+      if (doc.missingOnDisk) {
+        items.push({
+          id: "file-missing",
+          label: "File missing on disk: use Save As to save elsewhere",
+          status: "error",
+        });
+      } else {
+        items.push(
+          doc.dirty
+            ? { id: "file", label: "Unsaved changes to file", status: "pending" }
+            : { id: "file", label: "Saved to file", status: "valid" },
+        );
+      }
     }
     if (doc.tooLargeToStore) {
       items.push({
