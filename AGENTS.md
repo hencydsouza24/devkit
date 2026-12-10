@@ -26,7 +26,7 @@ Desktop toolkit of developer utilities in one app (JSON editor, JSON diff, parse
 | Component workshop | Storybook 11 (CSF Factories, Vitest + a11y) |
 | Local state | Zustand |
 | API calls | axios (`src/lib/http.ts`) + TanStack Query (`src/lib/query-client.ts`) |
-| Storage | Drizzle + SQLite, only when a feature needs persistence |
+| Storage | Drizzle ORM + SQLite in the webview via `tauri-plugin-sql` (`sqlite-proxy` driver) |
 | Package manager | pnpm |
 
 ## Structure
@@ -34,14 +34,19 @@ Desktop toolkit of developer utilities in one app (JSON editor, JSON diff, parse
 ```
 src/
   main.tsx           bootstrap only
-  app/               shell: providers, layout, tool registry
-  tools/<tool>/      one folder per tool: logic.ts (pure) + view + store
+  app/               shell: providers, layout, tool registry, status strip
+  tools/<tool>/      one folder per tool: logic (pure) + editor/store + view
   ui/<component>/    design-system components (component.tsx + stories)
-  lib/               shared infra (http client, query client)
+  lib/               shared infra: storage, files, shortcuts, updater, http, query client
   styles/            Tailwind entry + design tokens
 src-tauri/           Rust backend and Tauri config
 docs/superpowers/    specs and plans
 ```
+
+## Decisions & adapters
+
+- **One-file engine boundary**: `src/tools/json-editor/editor/json-editor.tsx` is the only file that imports `vanilla-jsoneditor`, and `src/tools/json-editor/logic/text-diff-lines.ts` / `text-diff-inline.ts` wrap `diff` (jsdiff) behind `text-diff.ts` so engines can be swapped without touching tool UI.
+- **Storage**: Drizzle runs in the frontend over `tauri-plugin-sql` (`sqlite:devkit.db`) using the `sqlite-proxy` driver; `src/lib/storage/test-db.ts` provides an in-memory `node:sqlite` executor for unit tests.
 
 ## Rules for React code
 

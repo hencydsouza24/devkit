@@ -24,9 +24,10 @@ A macOS desktop app, built with Tauri (Rust backend, React/TypeScript UI in a we
 
 ## Capabilities and Constraints
 - Platform: macOS only for now. Windows and Linux are not planned yet.
-- Tools planned so far: JSON editor, JSON diff checker, parsers, hashers. The full list is open and grows on request.
+- Implemented: JSON editor and comparer (text and tree modes, repair, lossless numbers, data-level compare, Diffchecker-style text diff with merge/undo, SQLite hot-exit library, native file dialogs and drag-drop).
+- Planned: table mode, query/transform, JSON Schema, CSV, parsers, hashers. The full list is open and grows on request.
 - Core tools must work without a network connection and must not send user data off the machine.
-- Distribution (CI, releases, auto-update) is not yet designed; there is no Apple Developer account, so builds are unsigned.
+- Distribution (CI, releases, auto-update) uses GitHub Actions and Tauri's built-in updater plugin with its own signing key; there is no Apple Developer account, so builds are unsigned.
 
 ## Brand Commitments
 - The product name is "devkit" and it is final.

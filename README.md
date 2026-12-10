@@ -22,15 +22,39 @@ Dev utilities usually live in a dozen browser tabs of ad-hoc websites that are s
 
 ## Status
 
-Early development. The app shell, design-system foundations and Storybook are in place; tools are added one at a time.
+The **JSON Editor & Compare** tool is implemented. Additional tools are added one at a time.
 
-### Planned tools
+### Tools
 
-- [ ] JSON editor / formatter
-- [ ] JSON diff
+- [x] JSON editor / formatter (text & tree modes, repair, lossless numbers, hot-exit library, file open/save)
+- [x] JSON compare (data-level tree diff + Diffchecker-style text diff with merge & undo)
+- [ ] Table mode, query/transform, JSON Schema, CSV import/export
 - [ ] Parsers
 - [ ] Hashers
 - [ ] ...more
+
+## JSON tool
+
+- **Text & Tree modes:** switchable per panel with undo/redo preserved, lossless number handling (`12345678901234567890`, `1.10`), and duplicate-key warnings (last value wins).
+- **Format, Compact & Repair:** repair broken JSON (comments, single quotes, trailing commas, unquoted keys, NDJSON) with an accept/revert preview.
+- **Data Compare:** ignores whitespace and key order, aligns array insertions/deletions via LCS, highlights added/removed/changed nodes in tree mode, and steps through differences.
+- **Text Compare:** works on any text (even invalid JSON) with Split/Unified layouts, Word/Character inline highlights, Ignore whitespace, Ignore case, Hide unchanged lines, Wrap, per-hunk merge arrows with bounded undo, and Copy unified patch.
+- **Hot exit & Local Library:** open tabs, scratch documents, and unsaved file drafts autosave to SQLite (`devkit.db` in your macOS app data directory, never uploaded) and restore on relaunch. Files changed on disk prompt before overwriting or reloading.
+
+### Shortcuts
+
+| Shortcut (macOS) | Action |
+|---|---|
+| `⌘T` | New tab |
+| `⌘W` | Close tab |
+| `⌘O` | Open file |
+| `⌘S` | Save |
+| `⌘⇧S` | Save As |
+| `⌘D` | Toggle compare |
+| `⌘⇧D` | Switch Data / Text compare |
+| `⌥↓` / `⌥↑` | Next / previous difference |
+| `⌘1` / `⌘2` | Focus left / right panel |
+| `⌘E` | Switch Text / Tree mode |
 
 ## Getting started
 
@@ -84,23 +108,24 @@ Builds are arm64 and not notarized (no Apple Developer account), so the first in
 
 ### Architecture
 
-Each tool is a self-contained folder that plugs into a shared registry, so adding one never touches the others. Core logic (format, diff, hash, parse) is pure and unit-tested; the React view is a thin layer on top, and heavy work lives in Rust behind Tauri commands.
+Each tool is a self-contained folder that plugs into a shared registry, so adding one never touches the others. Core logic (format, diff, hash, parse) is pure and unit-tested; the React view is a thin layer on top, and native/heavy work lives in Rust behind Tauri commands.
 
 ```
 src/
-  app/               shell: providers, layout, tool registry
-  tools/<tool>/      logic (pure) + view + store
+  app/               shell: providers, layout, tool registry, status strip
+  tools/json-editor/ logic (pure) + editor adapter + stores + view
   ui/                design-system components, built on Base UI
-  lib/               http client, query client
+  lib/               storage (Drizzle + SQLite), files, shortcuts, updater, http
   styles/            Tailwind entry + design tokens
-src-tauri/           Rust backend and Tauri config
+src-tauri/           Rust backend, Tauri plugins, capabilities
 ```
 
-`tools/` is created with the first tool. See [`AGENTS.md`](AGENTS.md) for the engineering principles.
+See [`AGENTS.md`](AGENTS.md) for the engineering principles.
 
 ## Built with
 
 - [Tauri 2](https://tauri.app/) and [React](https://react.dev/) + [Vite](https://vite.dev/)
 - [Base UI](https://base-ui.com/) and [Tailwind CSS](https://tailwindcss.com/)
 - [Storybook](https://storybook.js.org/)
+- [Drizzle ORM](https://orm.drizzle.team/) + SQLite
 - [Zustand](https://zustand.docs.pmnd.rs/), [TanStack Query](https://tanstack.com/query) and [axios](https://axios-http.com/)

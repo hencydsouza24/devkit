@@ -1,6 +1,6 @@
 # JSON Editor and Compare Tool Design
 
-Status: draft for approval, 2026-12-10. Updated after builder review and after adding the Diffchecker-style text diff.
+Status: implemented on feat/json-tool, 2026-12-10.
 
 ## Intent
 
