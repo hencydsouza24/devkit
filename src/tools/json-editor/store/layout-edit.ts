@@ -34,6 +34,20 @@ export function setPanelMode(layout: Layout, ref: PanelRef, mode: PanelMode): La
   });
 }
 
+/** Compare needs two panels. Turning it on puts both in tree mode, the only mode that can highlight. */
+export function setCompare(layout: Layout, tabId: string, on: boolean): Layout {
+  return mapTab(layout, tabId, (tab) => {
+    if (!tab.right) return tab;
+    if (!on) return tab.compare ? { ...tab, compare: false } : tab;
+    return {
+      ...tab,
+      compare: true,
+      left: { ...tab.left, mode: "tree" },
+      right: { ...tab.right, mode: "tree" },
+    };
+  });
+}
+
 export function setPanelDocument(layout: Layout, ref: PanelRef, documentId: string): Layout {
   return mapTab(layout, ref.tabId, (tab) => {
     if (ref.side === "left") return { ...tab, left: { ...tab.left, documentId } };
