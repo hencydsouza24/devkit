@@ -5,6 +5,7 @@ import {
 } from "@/lib/storage/documents";
 import { createTestDb } from "@/lib/storage/test-db";
 import { SIZE_LIMITS, sha256Hex } from "@/tools/json-editor/logic/content";
+import { createAutosaver } from "@/tools/json-editor/store/autosaver";
 import {
   createDocumentSaver,
   createDocumentsStore,
@@ -15,15 +16,21 @@ interface Harness {
   repository: DocumentRepository;
   store: DocumentsStore;
   schedule: ReturnType<typeof vi.fn<(id: string) => void>>;
-  flush: ReturnType<typeof vi.fn<() => Promise<void>>>;
+  flush: ReturnType<typeof vi.fn<(id?: string) => Promise<void>>>;
+  cancel: ReturnType<typeof vi.fn<(id: string) => void>>;
 }
 
 async function setup(hash?: (text: string) => Promise<string>): Promise<Harness> {
   const repository = createDocumentRepository(await createTestDb());
   const schedule = vi.fn<(id: string) => void>();
-  const flush = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
-  const store = createDocumentsStore({ repository, autosaver: { schedule, flush }, hash });
-  return { repository, store, schedule, flush };
+  const flush = vi.fn<(id?: string) => Promise<void>>().mockResolvedValue(undefined);
+  const cancel = vi.fn<(id: string) => void>();
+  const store = createDocumentsStore({
+    repository,
+    autosaver: { schedule, flush, cancel, pending: () => [] },
+    hash,
+  });
+  return { repository, store, schedule, flush, cancel };
 }
 
 const doc = (h: Harness, id: string) => h.store.getState().documents[id];
@@ -239,26 +246,117 @@ describe("documents store", () => {
       });
     });
 
-    it("ignores a document that is no longer open", async () => {
+    it("rejects for a pending id whose document is not open", async () => {
       await expect(
         createDocumentSaver(h.repository, () => undefined)("missing"),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow("Cannot save document missing: it is not open");
     });
   });
 
   describe("close", () => {
-    it("flushes pending saves, then removes the document from the live set", async () => {
+    it("flushes only that id, cancels it, then removes the document", async () => {
       const { id } = await h.store.getState().openScratch();
-      await h.store.getState().close(id);
-      expect(h.flush).toHaveBeenCalledTimes(1);
+      const result = await h.store.getState().close(id);
+      expect(h.flush).toHaveBeenCalledWith(id);
+      expect(h.cancel).toHaveBeenCalledWith(id);
+      expect(doc(h, id)).toBeUndefined();
+      expect(result).toEqual({ stored: true });
+    });
+
+    it("keeps the document loaded, with its text, when the flush fails, and rethrows", async () => {
+      const { id } = await h.store.getState().openScratch();
+      await h.store.getState().setText(id, '{"precious":1}');
+      h.flush.mockRejectedValueOnce(new Error("db down"));
+      await expect(h.store.getState().close(id)).rejects.toThrow("db down");
+      expect(doc(h, id)?.text).toBe('{"precious":1}');
+      expect(h.cancel).not.toHaveBeenCalled();
+    });
+
+    it("reports stored: false for a document too large to store", async () => {
+      const { id } = await h.store.getState().openScratch();
+      await h.store.getState().setText(id, "x".repeat(SIZE_LIMITS.autosaveBytes + 1));
+      await expect(h.store.getState().close(id)).resolves.toEqual({ stored: false });
       expect(doc(h, id)).toBeUndefined();
     });
 
-    it("still removes the document when the flush fails, and reports the error", async () => {
-      const { id } = await h.store.getState().openScratch();
-      h.flush.mockRejectedValueOnce(new Error("db down"));
-      await expect(h.store.getState().close(id)).rejects.toThrow("db down");
-      expect(doc(h, id)).toBeUndefined();
+    it("closing an unknown id is a no-op", async () => {
+      await expect(h.store.getState().close("nope")).resolves.toEqual({ stored: true });
+      expect(h.flush).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("close with a real autosaver", () => {
+    async function live() {
+      const repository = createDocumentRepository(await createTestDb());
+      let store: DocumentsStore | undefined;
+      const save = createDocumentSaver(repository, (id) => store?.getState().documents[id]);
+      const failing = new Set<string>();
+      const autosaver = createAutosaver({
+        save: (id) => (failing.has(id) ? Promise.reject(new Error("db down")) : save(id)),
+        onError: () => undefined,
+      });
+      store = createDocumentsStore({ repository, autosaver });
+      return { repository, store, autosaver, failing };
+    }
+
+    it("persists the text and clears the pending marker on a successful close", async () => {
+      const { repository, store, autosaver } = await live();
+      const { id } = await store.getState().openScratch();
+      await store.getState().setText(id, "[1]");
+      expect(autosaver.pending()).toEqual([id]);
+      await store.getState().close(id);
+      expect((await repository.get(id))?.content).toBe("[1]");
+      expect(autosaver.pending()).toEqual([]);
+    });
+
+    it("a failed close keeps the text, the pending marker and the retry, never silently succeeding", async () => {
+      const { repository, store, autosaver, failing } = await live();
+      const { id } = await store.getState().openScratch();
+      await store.getState().setText(id, "[42]");
+      failing.add(id);
+      await expect(store.getState().close(id)).rejects.toThrow("db down");
+      expect(store.getState().documents[id]?.text).toBe("[42]");
+      expect(autosaver.pending()).toEqual([id]);
+      failing.delete(id);
+      await store.getState().close(id);
+      expect((await repository.get(id))?.content).toBe("[42]");
+      expect(store.getState().documents[id]).toBeUndefined();
+    });
+
+    it("another document's failure does not block closing this one", async () => {
+      const { repository, store, autosaver, failing } = await live();
+      const a = await store.getState().openScratch();
+      const b = await store.getState().openScratch();
+      await store.getState().setText(a.id, "[a]");
+      await store.getState().setText(b.id, "[b]");
+      failing.add(b.id);
+      await store.getState().close(a.id);
+      expect((await repository.get(a.id))?.content).toBe("[a]");
+      expect(autosaver.pending()).toEqual([b.id]);
+      expect(store.getState().documents[b.id]?.text).toBe("[b]");
+    });
+
+    it("saves an edit made while the close flush was running", async () => {
+      const { repository, store } = await live();
+      const { id } = await store.getState().openScratch();
+      await store.getState().setText(id, "first");
+      const realUpdate = repository.update.bind(repository);
+      let release: () => void = () => {};
+      const started = new Promise<void>((resolve) => {
+        vi.spyOn(repository, "update").mockImplementationOnce(async (docId, patch) => {
+          resolve();
+          await new Promise<void>((done) => {
+            release = done;
+          });
+          await realUpdate(docId, patch);
+        });
+      });
+      const closing = store.getState().close(id);
+      await started;
+      await store.getState().setText(id, "second");
+      release();
+      await closing;
+      expect((await repository.get(id))?.content).toBe("second");
     });
   });
 

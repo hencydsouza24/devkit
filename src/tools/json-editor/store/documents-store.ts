@@ -22,6 +22,10 @@ export interface LiveDocument {
   tooLargeToStore: boolean;
 }
 
+export interface CloseResult {
+  stored: boolean;
+}
+
 export interface DocumentsState {
   documents: Record<string, LiveDocument>;
   openScratch(): Promise<LiveDocument>;
@@ -33,15 +37,19 @@ export interface DocumentsState {
     id: string,
     saved: { sourcePath: string; baseHash: string },
   ): Promise<void>;
-  /** Flushes pending saves, then unloads the document. It stays in the library. */
-  close(id: string): Promise<void>;
+  /**
+   * Saves this document, then unloads it (it stays in the library). If the save
+   * fails the document stays loaded and the error is rethrown. `stored: false`
+   * means the text was too large to store and is now gone from memory too.
+   */
+  close(id: string): Promise<CloseResult>;
 }
 
 export type DocumentsStore = StoreApi<DocumentsState>;
 
 export interface DocumentsStoreDeps {
   repository: DocumentRepository;
-  autosaver: Pick<Autosaver, "schedule" | "flush">;
+  autosaver: Pick<Autosaver, "schedule" | "flush" | "cancel" | "pending">;
   hash?: (text: string) => Promise<string>;
 }
 
@@ -89,6 +97,12 @@ export function createDocumentsStore(deps: DocumentsStoreDeps): DocumentsStore {
       const textHash = await hash(current.text);
       if (edits.get(id) !== edit) return;
       patch(id, { dirty: textHash !== get().documents[id]?.baseHash });
+    }
+
+    // An edit made while the flush ran leaves the id pending again; save that too.
+    async function flushUntilQuiet(id: string): Promise<void> {
+      await autosaver.flush(id);
+      if (autosaver.pending().includes(id)) await flushUntilQuiet(id);
     }
 
     function scheduleSave(id: string): void {
@@ -144,28 +158,33 @@ export function createDocumentsStore(deps: DocumentsStoreDeps): DocumentsStore {
       },
 
       async close(id) {
-        try {
-          await autosaver.flush();
-        } finally {
-          edits.delete(id);
-          set((state) => {
-            const { [id]: _closed, ...rest } = state.documents;
-            return { documents: rest };
-          });
-        }
+        if (!get().documents[id]) return { stored: true };
+        await flushUntilQuiet(id);
+        const stored = !get().documents[id]?.tooLargeToStore;
+        autosaver.cancel(id);
+        edits.delete(id);
+        set((state) => {
+          const { [id]: _closed, ...rest } = state.documents;
+          return { documents: rest };
+        });
+        return { stored };
       },
     };
   });
 }
 
-/** Builds the autosaver's `save`: writes a live document back to the library. */
+/**
+ * Builds the autosaver's `save`: writes a live document back to the library.
+ * A pending id with no open document is a bug (close cancels its id), so it rejects.
+ */
 export function createDocumentSaver(
   repository: DocumentRepository,
   read: (id: string) => LiveDocument | undefined,
 ): (id: string) => Promise<void> {
   return async (id) => {
     const current = read(id);
-    if (!current || current.tooLargeToStore) return;
+    if (!current) throw new Error(`Cannot save document ${id}: it is not open`);
+    if (current.tooLargeToStore) return;
     await repository.update(id, {
       name: current.name,
       content: current.text,

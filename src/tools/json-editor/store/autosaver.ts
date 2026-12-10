@@ -1,6 +1,9 @@
 export interface Autosaver {
   schedule(id: string): void;
-  flush(): Promise<void>;
+  /** Saves one id (and waits for any save already running for it), or every pending id. */
+  flush(id?: string): Promise<void>;
+  /** Forgets an id without saving: drops its timer and pending marker. */
+  cancel(id: string): void;
   pending(): string[];
 }
 
@@ -14,39 +17,97 @@ export interface AutosaverDeps {
 
 type Timer = ReturnType<typeof setTimeout>;
 
+interface Entry {
+  timer: Timer | null;
+  /** True while the latest edit has not been saved successfully. */
+  queued: boolean;
+  /** Tail of this id's save chain; saves for one id never overlap. */
+  running: Promise<void> | null;
+  failures: number;
+}
+
+const RETRY_BASE_MS = 2000;
+const RETRY_MAX_MS = 30_000;
+
+function retryDelay(failures: number): number {
+  return Math.min(RETRY_BASE_MS * 2 ** (failures - 1), RETRY_MAX_MS);
+}
+
 export function createAutosaver(deps: AutosaverDeps): Autosaver {
   const delayMs = deps.delayMs ?? 1000;
   const setTimer = deps.setTimer ?? setTimeout;
   const clearTimer = deps.clearTimer ?? clearTimeout;
-  // An id stays here until a save for it succeeds. `null` means no timer is armed.
-  const entries = new Map<string, Timer | null>();
+  const entries = new Map<string, Entry>();
 
-  function disarm(id: string): void {
-    const timer = entries.get(id);
-    if (timer != null) clearTimer(timer);
-    entries.set(id, null);
+  function disarm(entry: Entry): void {
+    if (entry.timer != null) clearTimer(entry.timer);
+    entry.timer = null;
   }
 
-  async function run(id: string): Promise<void> {
-    disarm(id);
-    await deps.save(id);
-    // An edit that arrived during the save re-armed a timer; keep it pending.
-    if (entries.get(id) === null) entries.delete(id);
+  function arm(id: string, entry: Entry, ms: number): void {
+    disarm(entry);
+    entry.timer = setTimer(() => {
+      entry.timer = null;
+      drain(id).catch((error: unknown) => deps.onError?.(id, error));
+    }, ms);
+  }
+
+  async function perform(id: string, entry: Entry): Promise<void> {
+    // Cancelled, or an earlier save in the chain already covered this edit.
+    if (entries.get(id) !== entry || !entry.queued) return;
+    entry.queued = false;
+    try {
+      await deps.save(id);
+      entry.failures = 0;
+    } catch (error) {
+      entry.queued = true;
+      entry.failures += 1;
+      // A newer edit already has its own timer; otherwise retry with backoff.
+      if (entries.get(id) === entry && entry.timer === null) {
+        arm(id, entry, retryDelay(entry.failures));
+      }
+      throw error;
+    }
+  }
+
+  function settle(id: string, entry: Entry, run: Promise<void>): void {
+    if (entry.running === run) entry.running = null;
+    const idle = !entry.queued && entry.timer === null && entry.running === null;
+    if (idle && entries.get(id) === entry) entries.delete(id);
+  }
+
+  function drain(id: string): Promise<void> {
+    const entry = entries.get(id);
+    if (!entry) return Promise.resolve();
+    disarm(entry);
+    const previous = entry.running ?? Promise.resolve();
+    const run: Promise<void> = previous
+      .catch(() => undefined)
+      .then(() => perform(id, entry))
+      .finally(() => settle(id, entry, run));
+    entry.running = run;
+    return run;
   }
 
   return {
     schedule(id) {
-      const existing = entries.get(id);
-      if (existing != null) clearTimer(existing);
-      const timer = setTimer(() => {
-        run(id).catch((error: unknown) => deps.onError?.(id, error));
-      }, delayMs);
-      entries.set(id, timer);
+      const entry = entries.get(id) ?? { timer: null, queued: false, running: null, failures: 0 };
+      entries.set(id, entry);
+      entry.queued = true;
+      entry.failures = 0;
+      arm(id, entry, delayMs);
     },
-    async flush() {
-      const results = await Promise.allSettled([...entries.keys()].map(run));
+    async flush(id) {
+      const ids = id === undefined ? [...entries.keys()] : [id];
+      const results = await Promise.allSettled(ids.map(drain));
       const failed = results.find((result) => result.status === "rejected");
       if (failed) throw failed.reason;
+    },
+    cancel(id) {
+      const entry = entries.get(id);
+      if (!entry) return;
+      disarm(entry);
+      entries.delete(id);
     },
     pending() {
       return [...entries.keys()];
