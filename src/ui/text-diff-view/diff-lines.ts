@@ -3,6 +3,12 @@ import type { Chunk, CollapsedRow, DiffRow } from "@/tools/json-editor/logic/tex
 /** A line longer than this is cut when drawn: a 5 MB minified line must not become a 5 MB DOM node. */
 export const MAX_CELL_CHARS = 5_000;
 
+/** The tab stops the cells render with: the measure below expands tabs to the same width. */
+export const TAB_SIZE = 4;
+
+/** Room for the "… N more characters not shown" note after a cut line. */
+export const CLIPPED_NOTE_COLUMNS = 45;
+
 export type DiffLayout = "split" | "unified";
 
 export type ViewLine =
@@ -107,20 +113,24 @@ export function clipChunks(chunks: Chunk[], limit: number): { chunks: Chunk[]; h
   return { chunks: shown, hidden };
 }
 
-function length(chunks: Chunk[] | undefined): number {
-  let total = 0;
-  for (const chunk of chunks ?? []) total += chunk.value.length;
-  return Math.min(total, MAX_CELL_CHARS);
+/** Columns a line takes as drawn: the text cut at the cell limit, tabs expanded to the next tab stop. */
+export function displayColumns(chunks: Chunk[]): number {
+  const { chunks: shown, hidden } = clipChunks(chunks, MAX_CELL_CHARS);
+  let column = 0;
+  for (const chunk of shown) {
+    for (const char of chunk.value) column += char === "\t" ? TAB_SIZE - (column % TAB_SIZE) : 1;
+  }
+  return hidden > 0 ? column + CLIPPED_NOTE_COLUMNS : column;
 }
 
-/** The widest drawn line in characters: how wide the unwrapped content area has to be. */
+/** The widest drawn line in columns: how wide the unwrapped content area has to be. */
 export function maxLineChars(lines: ViewLine[]): number {
   let widest = 0;
   for (const line of lines) {
     if (line.kind === "split") {
-      widest = Math.max(widest, length(line.row.left?.chunks), length(line.row.right?.chunks));
+      widest = Math.max(widest, displayColumns(line.row.left?.chunks ?? []), displayColumns(line.row.right?.chunks ?? []));
     } else if (line.kind === "unified") {
-      widest = Math.max(widest, length(line.chunks));
+      widest = Math.max(widest, displayColumns(line.chunks));
     }
   }
   return widest;

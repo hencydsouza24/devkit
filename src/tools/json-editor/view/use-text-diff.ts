@@ -5,6 +5,7 @@ import type { CompareOptions } from "@/tools/json-editor/compare-options";
 import type { CollapsedRow, DiffRow, TextDiffOptions } from "@/tools/json-editor/logic/text-diff";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { TextDiffTab } from "@/tools/json-editor/view/use-compare-view";
+import { planUndo, pushMergeUndo, type MergeUndoEntry } from "@/tools/json-editor/view/merge-undo";
 import {
   canWrap,
   deriveTextDiffState,
@@ -26,8 +27,17 @@ export interface TextDiffController {
   next(): void;
   previous(): void;
   expand(firstRowIndex: number): void;
-  /** Resolves to why nothing was merged, or null once both documents hold the merged text. */
+  /** Resolves to why nothing was merged (or what failed), or null once the destination holds the merged text. Never rejects. */
   merge(hunkId: number, direction: "toLeft" | "toRight"): Promise<string | null>;
+  /** The side the newest undoable merge wrote to, and how many merges can be undone. */
+  undoSide: "left" | "right" | null;
+  undoCount: number;
+  /** Restores the destination of the newest merge. Resolves to why it did not, or null. Never rejects. */
+  undoMerge(): Promise<string | null>;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 const NO_EXPANSION: ReadonlySet<number> = new Set();
@@ -84,17 +94,46 @@ export function useTextDiff(
     setCursor({ ...own, expanded: new Set(own.expanded).add(firstRowIndex) });
   }
 
+  // Reset with the hook: leaving the text view, compare, or the tab drops the undo history.
+  const [undoStack, setUndoStack] = useState<MergeUndoEntry[]>([]);
+
   async function merge(hunkId: number, direction: "toLeft" | "toRight"): Promise<string | null> {
     const documents = documentsStore.getState().documents;
     const current = { leftText: documents[leftId]?.text ?? "", rightText: documents[rightId]?.text ?? "" };
     const plan = planMerge({ state, current, hunkId, direction });
     if (!plan.ok) return plan.message;
-    const { setText } = documentsStore.getState();
-    // Only the destination differs; the source is not rewritten, so it does not turn dirty.
-    await Promise.all([
-      plan.left === current.leftText ? undefined : setText(leftId, plan.left),
-      plan.right === current.rightText ? undefined : setText(rightId, plan.right),
-    ]);
+    // Only the destination differs and only it is written, so a failure cannot leave the pair half merged.
+    const side = direction === "toRight" ? "right" : "left";
+    const entry: MergeUndoEntry = {
+      documentId: side === "right" ? rightId : leftId,
+      side,
+      previousText: side === "right" ? current.rightText : current.leftText,
+      writtenText: side === "right" ? plan.right : plan.left,
+    };
+    try {
+      await documentsStore.getState().setText(entry.documentId, entry.writtenText);
+    } catch (error) {
+      // The text is set before the save bookkeeping settles, so it may well have been applied.
+      if (documentsStore.getState().documents[entry.documentId]?.text === entry.writtenText) {
+        setUndoStack((stack) => pushMergeUndo(stack, entry));
+      }
+      return `Merge failed: ${errorText(error)}. The ${side} text may have changed: check it.`;
+    }
+    setUndoStack((stack) => pushMergeUndo(stack, entry));
+    return null;
+  }
+
+  async function undoMerge(): Promise<string | null> {
+    const documents = documentsStore.getState().documents;
+    const plan = planUndo(undoStack, (id) => documents[id]?.text);
+    setUndoStack(plan.rest);
+    if (!plan.ok) return plan.message;
+    try {
+      await documentsStore.getState().setText(plan.entry.documentId, plan.entry.previousText);
+    } catch (error) {
+      setUndoStack(undoStack);
+      return `Undo failed: ${errorText(error)}. The ${plan.entry.side} text may have been restored: check it.`;
+    }
     return null;
   }
 
@@ -110,5 +149,8 @@ export function useTextDiff(
     previous: () => step(-1),
     expand,
     merge,
+    undoSide: undoStack[0]?.side ?? null,
+    undoCount: undoStack.length,
+    undoMerge,
   };
 }

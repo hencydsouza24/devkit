@@ -18,7 +18,7 @@ export interface TextDiffViewProps {
 
 const OVERSCAN = 12;
 // Line numbers, markers and the merge gutter around the content, in rem; the rest is content.
-const CHROME_REM = { split: 17, unified: 13 } as const;
+const CHROME_REM = { split: 17, unified: 14 } as const;
 
 export function TextDiffView({
   rows,

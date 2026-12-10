@@ -1,6 +1,7 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../.storybook/preview";
 import { collapseUnchanged, diffText, type DiffRow } from "@/tools/json-editor/logic/text-diff";
+import { ROW_HEIGHT } from "./diff-line";
 import { TextDiffView } from "./text-diff-view";
 
 const OPTIONS = { ignoreWhitespace: false, ignoreCase: false, precision: "word" } as const;
@@ -158,7 +159,7 @@ export const WrapOff = meta.story({
   args: { rows: wideRows, wrap: false },
   play: async ({ canvas }) => {
     const [row] = items(canvas);
-    await expect(row!.offsetHeight).toBe(20);
+    await expect(row!.offsetHeight).toBe(ROW_HEIGHT);
     await expect(canvas.getByRole("region", { name: "Text differences" }).scrollWidth).toBeGreaterThan(
       canvas.getByRole("region", { name: "Text differences" }).clientWidth,
     );
@@ -207,5 +208,48 @@ export const VeryLongLineIsCut = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getAllByText(/more characters not shown/)).toHaveLength(2);
     await expect(canvas.getAllByText(/1,995,000 more characters not shown/)).toHaveLength(2);
+  },
+});
+
+const tabbed = "\t".repeat(6) + "const value = compute(argument, another, third, fourth, fifth, sixth, seventh);";
+const tabRows: DiffRow[] = [
+  {
+    kind: "modify",
+    left: { line: 1, chunks: [{ value: tabbed, type: "remove" }] },
+    right: { line: 1, chunks: [{ value: tabbed.replace("compute", "compose"), type: "insert" }] },
+    hunkId: 0,
+  },
+  longEqual(2),
+];
+
+export const TabIndentedLinesStayInTheirOwnColumn = meta.story({
+  args: { rows: tabRows },
+  play: async ({ canvas }) => {
+    const [row] = items(canvas);
+    const left = row!.querySelector<HTMLElement>('[data-cell="left"]')!;
+    const right = row!.querySelector<HTMLElement>('[data-cell="right"]')!;
+    // Each cell is clipped, so a long line cannot bleed into its neighbour...
+    await expect(getComputedStyle(left).overflow).toBe("hidden");
+    await expect(left.getBoundingClientRect().right).toBeLessThanOrEqual(right.getBoundingClientRect().left);
+    const content = left.firstElementChild as HTMLElement;
+    await expect(getComputedStyle(content).tabSize).toBe("4");
+    // ...and the cell is wide enough for the line with its tabs expanded to 4 columns: nothing is cut off.
+    await expect(left.scrollWidth).toBeLessThanOrEqual(left.clientWidth);
+    await expect(right.scrollWidth).toBeLessThanOrEqual(right.clientWidth);
+    // The whole diff scrolls sideways to reach the line.
+    const region = canvas.getByRole("region", { name: "Text differences" });
+    await expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
+  },
+});
+
+export const MergeArrowsHaveRoomToHit = meta.story({
+  play: async ({ canvas }) => {
+    const [toLeft] = canvas.getAllByRole("button", { name: "Copy change to left" });
+    const [toRight] = canvas.getAllByRole("button", { name: "Copy change to right" });
+    const a = toLeft!.getBoundingClientRect();
+    const b = toRight!.getBoundingClientRect();
+    await expect(Math.min(a.width, b.width)).toBeGreaterThanOrEqual(24);
+    await expect(Math.min(a.height, b.height)).toBeGreaterThanOrEqual(24);
+    await expect(Math.abs(b.left - a.right)).toBeGreaterThanOrEqual(8);
   },
 });

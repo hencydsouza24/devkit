@@ -5,9 +5,9 @@ import { toUnifiedPatch } from "@/tools/json-editor/logic/text-diff";
 import { Notice } from "@/tools/json-editor/view/notice";
 import { MAX_WRAP_ROWS } from "@/tools/json-editor/view/text-diff-controller";
 import { TextDiffToolbar } from "@/tools/json-editor/view/text-diff-toolbar";
+import { MergeUndoNotice, TextDiffStatus } from "@/tools/json-editor/view/text-diff-status";
 import { useTextDiff } from "@/tools/json-editor/view/use-text-diff";
-import { DiffSummary } from "@/ui/diff-summary/diff-summary";
-import { StatusBadge, type Status } from "@/ui/status-badge/status-badge";
+import type { Status } from "@/ui/status-badge/status-badge";
 import { TextDiffView } from "@/ui/text-diff-view/text-diff-view";
 
 export interface TextDiffPanelProps {
@@ -23,17 +23,6 @@ interface Message {
 }
 
 const PENDING_REASON = "Comparing: merging is available once the diff is up to date";
-
-/** Working states and approximations, as text plus the dashed "working" shape. */
-function Notes({ notes }: { notes: (string | null)[] }) {
-  return notes.map((note) =>
-    note === null ? null : (
-      <div key={note} role="status">
-        <StatusBadge status="pending" label={note} />
-      </div>
-    ),
-  );
-}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -52,6 +41,11 @@ export function TextDiffPanel({ runtime, tab, delayMs }: TextDiffPanelProps) {
 
   async function merge(hunkId: number, direction: "toLeft" | "toRight") {
     const failure = await diff.merge(hunkId, direction);
+    setMessage(failure ? { status: "error", text: failure } : null);
+  }
+
+  async function undoMerge() {
+    const failure = await diff.undoMerge();
     setMessage(failure ? { status: "error", text: failure } : null);
   }
 
@@ -80,25 +74,8 @@ export function TextDiffPanel({ runtime, tab, delayMs }: TextDiffPanelProps) {
         copyDisabled={!ready}
         onCopyPatch={() => void copyPatch()}
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {ready ? (
-          <DiffSummary
-            counts={ready.result.counts}
-            approximate={false}
-            position={diff.position}
-            onPrevious={diff.previous}
-            onNext={diff.next}
-          />
-        ) : null}
-        {state.status === "unavailable" ? <Notes notes={[`Text compare unavailable: ${state.reason}`]} /> : null}
-        <Notes
-          notes={[
-            pending ? "Comparing…" : null,
-            ready?.result.lineDiffApproximate ? "Large change: shown as one block; counts are approximate" : null,
-            ready?.result.inlineApproximate ? "Very long lines: whole-line highlighting" : null,
-          ]}
-        />
-      </div>
+      <TextDiffStatus diff={diff} />
+      <MergeUndoNotice side={diff.undoSide} count={diff.undoCount} onUndo={() => void undoMerge()} />
       {message ? <Notice status={message.status} message={message.text} onDismiss={() => setMessage(null)} /> : null}
       {ready ? (
         <TextDiffView
@@ -122,5 +99,5 @@ export function TextDiffInPlaceOf({
   children,
   ...props
 }: Omit<TextDiffPanelProps, "tab"> & { tab: TextDiffTab | null; children: ReactNode }) {
-  return tab ? <TextDiffPanel tab={tab} {...props} /> : children;
+  return tab ? <TextDiffPanel key={tab.id} tab={tab} {...props} /> : children;
 }

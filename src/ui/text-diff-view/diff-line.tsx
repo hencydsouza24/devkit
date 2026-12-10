@@ -1,9 +1,10 @@
 import type { Chunk } from "@/tools/json-editor/logic/text-diff";
-import { MAX_CELL_CHARS, clipChunks, type ViewLine } from "./diff-lines";
+import { MAX_CELL_CHARS, TAB_SIZE, clipChunks, type ViewLine } from "./diff-lines";
 
 export type MergeDirection = "toLeft" | "toRight";
 
-export const ROW_HEIGHT = 20;
+// Tall enough for a 24 px merge button; the text (20 px line height) is centred in it.
+export const ROW_HEIGHT = 24;
 
 const SPLIT_GRID = "grid-cols-[3.5rem_1.25rem_minmax(0,1fr)_4.5rem_3.5rem_1.25rem_minmax(0,1fr)]";
 const UNIFIED_GRID = "grid-cols-[4.5rem_3.5rem_3.5rem_1.25rem_minmax(0,1fr)]";
@@ -40,7 +41,10 @@ function Content({ chunks, wrap }: { chunks: Chunk[]; wrap: boolean }) {
     );
   });
   return (
-    <span className={`block min-w-0 px-2 ${wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"}`}>
+    <span
+      style={{ tabSize: TAB_SIZE }}
+      className={`block min-w-0 px-2 ${wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre"}`}
+    >
       {parts}
       {hidden > 0 ? (
         <span className="text-ink-muted"> … {hidden.toLocaleString("en-US")} more characters not shown</span>
@@ -75,7 +79,7 @@ function MergeButtons({ hunkId, disabledReason, reasonId, onMerge }: MergeProps)
     { direction: "toRight", label: "Copy change to right", arrow: "→" },
   ] as const;
   return (
-    <span className="flex items-center justify-center gap-1">
+    <span className="flex items-center justify-center gap-2">
       {buttons.map(({ direction, label, arrow }) => (
         <button
           key={direction}
@@ -87,7 +91,7 @@ function MergeButtons({ hunkId, disabledReason, reasonId, onMerge }: MergeProps)
           onClick={() => {
             if (!disabled) onMerge(hunkId, direction);
           }}
-          className={`h-5 w-6 rounded-control border border-rule bg-panel text-xs leading-none text-ink ${
+          className={`size-6 rounded-control border border-rule bg-panel text-xs leading-none text-ink ${
             disabled ? "cursor-not-allowed border-dashed opacity-50" : "cursor-pointer hover:bg-paper"
           }`}
         >
@@ -123,13 +127,13 @@ function SplitLine({ line, wrap, merge }: { line: SplitViewLine; wrap: boolean; 
     <div className={`grid min-h-full ${wrap ? "items-start" : "items-center"} ${SPLIT_GRID}`}>
       <LineNumber value={row.left?.line} />
       <Marker side={leftSide} />
-      <div className={`h-full min-w-0 ${row.left ? SIDE_CLASSES[leftSide] : "bg-paper"}`}>
+      <div data-cell="left" className={`h-full min-w-0 overflow-hidden ${row.left ? SIDE_CLASSES[leftSide] : "bg-paper"}`}>
         {row.left ? <Content chunks={row.left.chunks} wrap={wrap} /> : null}
       </div>
       <div>{line.firstOfHunk && row.hunkId !== null ? <MergeButtons hunkId={row.hunkId} {...merge} /> : null}</div>
       <LineNumber value={row.right?.line} />
       <Marker side={rightSide} />
-      <div className={`h-full min-w-0 ${row.right ? SIDE_CLASSES[rightSide] : "bg-paper"}`}>
+      <div data-cell="right" className={`h-full min-w-0 overflow-hidden ${row.right ? SIDE_CLASSES[rightSide] : "bg-paper"}`}>
         {row.right ? <Content chunks={row.right.chunks} wrap={wrap} /> : null}
       </div>
     </div>
@@ -145,7 +149,7 @@ function UnifiedLine({ line, wrap, merge }: { line: UnifiedViewLine; wrap: boole
       <LineNumber value={line.leftLine ?? undefined} />
       <LineNumber value={line.rightLine ?? undefined} />
       <Marker side={line.side} />
-      <div className={`h-full min-w-0 ${SIDE_CLASSES[line.side]}`}>
+      <div data-cell="content" className={`h-full min-w-0 overflow-hidden ${SIDE_CLASSES[line.side]}`}>
         <Content chunks={line.chunks} wrap={wrap} />
       </div>
     </div>
