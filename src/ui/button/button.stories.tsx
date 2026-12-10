@@ -19,6 +19,15 @@ export const Secondary = meta.story({ args: { variant: "secondary" } });
 
 export const Ghost = meta.story({ args: { variant: "ghost" } });
 
+export const Destructive = meta.story({ args: { variant: "destructive", children: "Delete" } });
+
+export const Small = meta.story({
+  args: { variant: "secondary", size: "sm", children: "Rename" },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Rename" })).toHaveClass("h-7");
+  },
+});
+
 export const Disabled = meta.story({
   args: { disabled: true },
   play: async ({ canvas }) => {
