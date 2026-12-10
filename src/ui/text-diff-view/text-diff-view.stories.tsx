@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../.storybook/preview";
 import { collapseUnchanged, diffText, type DiffRow } from "@/tools/json-editor/logic/text-diff";
 import { TextDiffView } from "./text-diff-view";
@@ -184,6 +184,12 @@ export const WindowedHugeDiff = meta.story({
     await expect(rendered.length).toBeLessThan(200);
     await expect(canvas.getAllByText("line 1")[0]).toBeVisible();
     await expect(canvas.queryByText("line 9000")).not.toBeInTheDocument();
+    // Scrolling to the end brings the last rows in and drops the first ones.
+    const region = canvas.getByRole("region", { name: "Text differences" });
+    region.scrollTop = region.scrollHeight;
+    await waitFor(() => expect(canvas.getAllByText("line 10000").length).toBeGreaterThan(0));
+    await expect(canvas.queryByText("line 1")).not.toBeInTheDocument();
+    await expect(items(canvas).length).toBeLessThan(200);
   },
 });
 
