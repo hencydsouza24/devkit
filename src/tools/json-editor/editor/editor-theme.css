@@ -1,0 +1,79 @@
+.jse-theme-campus {
+  --jse-theme-color: var(--color-accent);
+  --jse-theme-color-highlight: var(--color-rail-hover);
+  --jse-background-color: var(--color-panel);
+  --jse-text-color: var(--color-ink);
+  --jse-text-color-inverse: var(--color-accent-fg);
+  --jse-text-readonly: var(--color-ink-muted);
+  --jse-error-color: var(--color-error);
+
+  --jse-font-family: var(--font-sans);
+  --jse-font-family-mono: var(--font-mono);
+  --jse-font-size: var(--text-sm);
+  --jse-font-size-mono: var(--text-sm);
+  --jse-line-height: 20px;
+
+  --jse-main-border: 1px solid var(--color-rule);
+  --jse-modal-background: var(--color-panel);
+  --jse-panel-background: var(--color-panel);
+  --jse-panel-color: var(--color-ink);
+  --jse-panel-color-readonly: var(--color-ink-muted);
+  --jse-panel-border: 1px solid var(--color-rule);
+  --jse-panel-background-border: 1px solid var(--color-rule);
+  --jse-navigation-bar-background: var(--color-panel);
+  --jse-context-menu-background: var(--color-ink);
+
+  --jse-key-color: var(--color-ink);
+  --jse-value-color: var(--color-ink);
+  --jse-value-color-number: var(--color-ink);
+  --jse-value-color-boolean: var(--color-ink);
+  --jse-value-color-null: var(--color-ink-muted);
+  --jse-value-color-string: var(--color-ok);
+  --jse-value-color-url: var(--color-ok);
+  --jse-delimiter-color: var(--color-ink-muted);
+
+  --jse-selection-background-color: color-mix(
+    in srgb,
+    var(--color-accent) 18%,
+    transparent
+  );
+  --jse-selection-background-inactive-color: color-mix(
+    in srgb,
+    var(--color-accent) 10%,
+    transparent
+  );
+  --jse-hover-background-color: color-mix(
+    in srgb,
+    var(--color-accent) 8%,
+    transparent
+  );
+  --jse-active-line-background-color: color-mix(
+    in srgb,
+    var(--color-accent) 6%,
+    transparent
+  );
+  --jse-collapsed-items-background-color: var(--color-paper);
+  --jse-tag-background: var(--color-rule);
+  --jse-tag-color: var(--color-ink);
+
+  --jse-message-error-background: var(--color-error);
+  --jse-message-error-color: var(--color-accent-fg);
+  --jse-message-action-background: rgb(0 0 0 / 0.25);
+  --jse-message-action-background-highlight: rgb(0 0 0 / 0.4);
+}
+
+.jse-theme-campus .diff-added {
+  border-inline-start: 3px solid var(--color-ok-fill);
+  background: color-mix(in srgb, var(--color-ok-fill) 14%, transparent);
+}
+
+.jse-theme-campus .diff-removed {
+  border-inline-start: 3px dashed var(--color-error);
+  background: color-mix(in srgb, var(--color-error) 10%, transparent);
+  text-decoration: line-through;
+}
+
+.jse-theme-campus .diff-changed {
+  border-inline-start: 3px double var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn-fill) 20%, transparent);
+}
