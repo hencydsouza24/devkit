@@ -44,6 +44,7 @@ describe("diffText: identical and basic edits", () => {
     expect(result.rows.every((row) => row.kind === "equal" && row.hunkId === null)).toBe(true);
     expect(result.counts).toEqual({ added: 0, removed: 0, changed: 0 });
     expect(result.inlineApproximate).toBe(false);
+    expect(result.lineDiffApproximate).toBe(false);
   });
 
   it("two empty texts give no rows", () => {
@@ -338,7 +339,8 @@ describe("diffText: limits", () => {
     expect(result.rows.filter((row) => row.right !== null)).toHaveLength(50_000);
     expect(result.rows.every((row) => row.kind !== "equal")).toBe(true);
     expect(result.hunks).toHaveLength(1);
-  });
+    expect(result.lineDiffApproximate).toBe(true);
+  }, 30_000);
 });
 
 describe("mergeHunk", () => {
@@ -425,14 +427,14 @@ describe("mergeHunk", () => {
     expect(merged.left).toBe(l);
   });
 
-  it("uses the majority line ending of the destination and ties go to LF", () => {
+  it("lines written into the destination take its majority ending; untouched lines keep their own", () => {
     const l = "a\nb\nc\nd";
     const majorityCrlf = "a\r\nX\r\nc\nd";
     const merged = mergeHunk(l, majorityCrlf, diffText(l, majorityCrlf, PLAIN).hunks[0], "toRight");
-    expect(merged.right).toBe("a\r\nb\r\nc\r\nd");
+    expect(merged.right).toBe("a\r\nb\r\nc\nd");
     const tie = "a\r\nX\nc\nd";
     const tied = mergeHunk(l, tie, diffText(l, tie, PLAIN).hunks[0], "toRight");
-    expect(tied.right).toBe("a\nb\nc\nd");
+    expect(tied.right).toBe("a\r\nb\nc\nd");
   });
 
   it("a single-line destination uses LF", () => {

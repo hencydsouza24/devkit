@@ -1,11 +1,27 @@
-import { detectEol, joinDoc, parseDoc } from "./text-diff-doc";
+import { hasFinalEol, joinDoc, majorityEol, parseDoc, type Doc } from "./text-diff-doc";
 import type { CollapsedRow, DiffRow, Hunk } from "./text-diff-types";
+
+const STALE_HUNK = "Hunk is out of range for the given texts: re-run the diff";
+
+function assertInRange(start: number, count: number, length: number): void {
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(count) ||
+    start < 0 ||
+    count < 0 ||
+    start + count > length
+  ) {
+    throw new RangeError(STALE_HUNK);
+  }
+}
 
 /**
  * Copies one hunk across: `toRight` replaces the hunk's right lines with its left lines,
- * `toLeft` is the mirror. Only the destination changes, and it is written in its own
- * line-ending style. A hunk at the end of the destination also takes the source's
- * final-newline state (lines after a hunk are equal, so both sides end together).
+ * `toLeft` is the mirror. Only the destination changes. Destination lines outside the hunk
+ * keep their own line terminators; lines written in take the destination's majority style
+ * (ties to LF). A hunk at the end of the destination also takes the source's final-newline
+ * state (lines after a hunk are equal, so both sides end together). A hunk that does not
+ * fit both texts throws a RangeError rather than being clamped.
  */
 export function mergeHunk(
   left: string,
@@ -13,23 +29,33 @@ export function mergeHunk(
   hunk: Hunk,
   direction: "toLeft" | "toRight",
 ): { left: string; right: string } {
+  const leftDoc = parseDoc(left);
+  const rightDoc = parseDoc(right);
+  assertInRange(hunk.leftStart, hunk.leftCount, leftDoc.lines.length);
+  assertInRange(hunk.rightStart, hunk.rightCount, rightDoc.lines.length);
+
   const toRight = direction === "toRight";
-  const source = parseDoc(toRight ? left : right);
-  const destText = toRight ? right : left;
-  const dest = parseDoc(destText);
+  const source = toRight ? leftDoc : rightDoc;
+  const dest = toRight ? rightDoc : leftDoc;
   const sourceStart = toRight ? hunk.leftStart : hunk.rightStart;
   const sourceCount = toRight ? hunk.leftCount : hunk.rightCount;
   const destStart = toRight ? hunk.rightStart : hunk.leftStart;
-  const destCount = toRight ? hunk.rightCount : hunk.leftCount;
+  const destEnd = destStart + (toRight ? hunk.rightCount : hunk.leftCount);
 
-  const atTail = destStart + destCount === dest.lines.length;
-  const lines = dest.lines.slice();
-  lines.splice(destStart, destCount, ...source.lines.slice(sourceStart, sourceStart + sourceCount));
-  const merged = joinDoc(
-    { lines, finalEol: atTail ? source.finalEol : dest.finalEol },
-    detectEol(destText),
-  );
-  return toRight ? { left, right: merged } : { left: merged, right };
+  const eol = majorityEol(dest);
+  const written = source.lines.slice(sourceStart, sourceStart + sourceCount);
+  const merged: Doc = {
+    lines: dest.lines.slice(0, destStart).concat(written, dest.lines.slice(destEnd)),
+    eols: dest.eols
+      .slice(0, destStart)
+      .concat(new Array<string>(written.length).fill(eol), dest.eols.slice(destEnd)),
+  };
+  if (destEnd === dest.lines.length && merged.lines.length > 0) {
+    const last = merged.lines.length - 1;
+    merged.eols[last] = hasFinalEol(source) ? merged.eols[last] || eol : "";
+  }
+  const text = joinDoc(merged);
+  return toRight ? { left, right: text } : { left: text, right };
 }
 
 /**

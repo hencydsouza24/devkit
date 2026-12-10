@@ -1,14 +1,10 @@
-import {
-  createTwoFilesPatch,
-  diffChars,
-  diffLines,
-  diffWordsWithSpace,
-  FILE_HEADERS_ONLY,
-} from "diff";
-import { parseDoc, type Doc } from "./text-diff-doc";
+import { diffChars, diffWordsWithSpace } from "diff";
+import { parseDoc } from "./text-diff-doc";
+import { lineOps, lineTokens } from "./text-diff-lines";
 import type { Chunk, DiffRow, Hunk, TextDiffOptions, TextDiffResult } from "./text-diff-types";
 
 export { collapseUnchanged, mergeHunk } from "./text-diff-merge";
+export { toUnifiedPatch } from "./text-diff-patch";
 export type {
   Chunk,
   CollapsedRow,
@@ -20,78 +16,6 @@ export type {
 } from "./text-diff-types";
 
 const INLINE_LINE_LIMIT = 10_000;
-const MAX_EDIT_LENGTH = 2_000;
-const PATCH_CONTEXT = 3;
-
-interface Op {
-  type: "equal" | "insert" | "remove";
-  count: number;
-}
-
-function lineKey(line: string, options: TextDiffOptions): string {
-  let key = line;
-  if (options.ignoreWhitespace) key = key.replace(/\s+/g, " ").trim();
-  if (options.ignoreCase) key = key.toLowerCase();
-  return key;
-}
-
-/**
- * One comparison token per line. Every line but an unterminated last one carries its
- * newline, so a difference that is only the final newline is a real difference.
- */
-function lineTokens(doc: Doc, options: TextDiffOptions): string[] {
-  const last = doc.lines.length - 1;
-  return doc.lines.map((line, i) => lineKey(line, options) + (i < last || doc.finalEol ? "\n" : ""));
-}
-
-function replaceAll(leftCount: number, rightCount: number): Op[] {
-  const ops: Op[] = [];
-  if (leftCount > 0) ops.push({ type: "remove", count: leftCount });
-  if (rightCount > 0) ops.push({ type: "insert", count: rightCount });
-  return ops;
-}
-
-/**
- * Trims the common prefix and suffix, then runs jsdiff over the middle only, so one edit in
- * a huge document stays cheap. If jsdiff gives up (maxEditLength) the middle becomes one
- * removal plus one insertion: coarse, but still a valid diff.
- */
-function lineOps(left: string[], right: string[]): Op[] {
-  const max = Math.min(left.length, right.length);
-  let prefix = 0;
-  while (prefix < max && left[prefix] === right[prefix]) prefix++;
-  let suffix = 0;
-  while (
-    suffix < max - prefix &&
-    left[left.length - 1 - suffix] === right[right.length - 1 - suffix]
-  ) {
-    suffix++;
-  }
-  const midLeft = left.slice(prefix, left.length - suffix);
-  const midRight = right.slice(prefix, right.length - suffix);
-
-  let middle: Op[];
-  if (midLeft.length === 0 || midRight.length === 0) {
-    middle = replaceAll(midLeft.length, midRight.length);
-  } else {
-    const changes = diffLines(midLeft.join(""), midRight.join(""), {
-      maxEditLength: MAX_EDIT_LENGTH,
-    });
-    middle = changes
-      ? changes.map((change) => ({
-          type: change.added ? "insert" : change.removed ? "remove" : "equal",
-          count: change.count,
-        }))
-      : replaceAll(midLeft.length, midRight.length);
-    const leftSpan = middle.reduce((n, op) => n + (op.type === "insert" ? 0 : op.count), 0);
-    const rightSpan = middle.reduce((n, op) => n + (op.type === "remove" ? 0 : op.count), 0);
-    if (leftSpan !== midLeft.length || rightSpan !== midRight.length) {
-      middle = replaceAll(midLeft.length, midRight.length);
-    }
-  }
-  const ops: Op[] = [{ type: "equal", count: prefix }, ...middle, { type: "equal", count: suffix }];
-  return ops.filter((op) => op.count > 0);
-}
 
 function pushChunk(chunks: Chunk[], value: string, type: Chunk["type"]): void {
   if (value === "") return;
@@ -145,7 +69,10 @@ function inlineChunks(
 export function diffText(left: string, right: string, options: TextDiffOptions): TextDiffResult {
   const leftDoc = parseDoc(left);
   const rightDoc = parseDoc(right);
-  const ops = lineOps(lineTokens(leftDoc, options), lineTokens(rightDoc, options));
+  const { ops, approximate } = lineOps(
+    lineTokens(leftDoc, options),
+    lineTokens(rightDoc, options),
+  );
 
   const rows: DiffRow[] = [];
   const hunks: Hunk[] = [];
@@ -229,22 +156,5 @@ export function diffText(left: string, right: string, options: TextDiffOptions):
     }
   }
   flushHunk(pendingRemoved, pendingInserted);
-  return { rows, hunks, counts, inlineApproximate };
+  return { rows, hunks, counts, inlineApproximate, lineDiffApproximate: approximate };
 }
-
-/**
- * Standard unified diff. CRLF and LF compare equal, as in the diff view. Identical input
- * gives just the two file header lines (`--- ` and `+++ `) and no `@@` hunks.
- */
-export function toUnifiedPatch(
-  left: string,
-  right: string,
-  names: { left: string; right: string } = { left: "a.json", right: "b.json" },
-): string {
-  return createTwoFilesPatch(names.left, names.right, left, right, undefined, undefined, {
-    context: PATCH_CONTEXT,
-    stripTrailingCr: true,
-    headerOptions: FILE_HEADERS_ONLY,
-  });
-}
-
