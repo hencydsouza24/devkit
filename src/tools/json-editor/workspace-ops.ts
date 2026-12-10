@@ -54,10 +54,12 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
   }
 
   async function restore(ids: readonly string[]): Promise<void> {
-    for (const id of ids) {
-      const record = await repository.get(id).catch(() => null);
-      if (record) await documentsStore.getState().openFromRecord(record);
-    }
+    await Promise.all(
+      ids.map(async (id) => {
+        const record = await repository.get(id).catch(() => null);
+        if (record) await documentsStore.getState().openFromRecord(record);
+      }),
+    );
   }
 
   // Documents too large to store go last: their text is lost on close, so nothing

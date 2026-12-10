@@ -1,0 +1,294 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
+import { useStore } from "zustand";
+import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
+import type { OpenFileResult } from "@/tools/json-editor/file-actions";
+import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
+import {
+  setPanelMode,
+  type PanelRef,
+  type PanelSide,
+} from "@/tools/json-editor/store/layout-edit";
+import type { PanelMode } from "@/tools/json-editor/store/layout";
+import type { OpResult } from "@/tools/json-editor/workspace-ops";
+import { LibrarySidebar } from "@/tools/json-editor/view/library-sidebar";
+import { Notice } from "@/tools/json-editor/view/notice";
+import { EditorPanel } from "@/tools/json-editor/view/panel";
+import { LIBRARY_QUERY_KEY, RECENT_FILES_QUERY_KEY } from "@/tools/json-editor/view/queries";
+import { StatusReporter } from "@/tools/json-editor/view/status-reporter";
+import { useTabItems } from "@/tools/json-editor/view/use-tab-items";
+import {
+  WorkspaceDialogs,
+  type PendingDialog,
+} from "@/tools/json-editor/view/workspace-dialogs";
+import { Button } from "@/ui/button/button";
+import { Switch } from "@/ui/switch/switch";
+import { TabStrip } from "@/ui/tab-strip/tab-strip";
+
+export interface WorkspaceProps {
+  runtime: WorkspaceRuntime;
+  /** The editor engine. Injected so the engine loads only where it is used. */
+  editor: ComponentType<JsonEditorProps>;
+}
+
+const RECENT_LIMIT = 10;
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function Workspace({ runtime, editor }: WorkspaceProps) {
+  const { tabsStore, ops, fileActions, files } = runtime;
+  const queryClient = useQueryClient();
+  const layout = useStore(tabsStore, (state) => state.layout);
+  const tabItems = useTabItems(runtime, layout);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [focusedSide, setFocusedSide] = useState<PanelSide>("left");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingDialog | null>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  const { data: recentFiles = [] } = useQuery({
+    queryKey: RECENT_FILES_QUERY_KEY,
+    queryFn: () => runtime.recentFiles.list(RECENT_LIMIT),
+    staleTime: 0,
+  });
+
+  const tab = layout.tabs.find((item) => item.id === layout.activeTabId);
+  const side: PanelSide = focusedSide === "right" && tab?.right ? "right" : "left";
+  const focused: PanelRef | null = tab ? { tabId: tab.id, side } : null;
+  const focusedDocumentId = tab ? (side === "right" ? tab.right?.documentId : tab.left.documentId) : null;
+
+  function refreshLibrary() {
+    void queryClient.invalidateQueries({ queryKey: LIBRARY_QUERY_KEY });
+  }
+
+  function refreshRecentFiles() {
+    void queryClient.invalidateQueries({ queryKey: RECENT_FILES_QUERY_KEY });
+  }
+
+  async function perform(task: () => Promise<OpResult | OpenFileResult | undefined>) {
+    setNotice(null);
+    try {
+      const result = await task();
+      if (result && !result.ok) setNotice(result.message);
+    } catch (error) {
+      setNotice(message(error));
+    }
+    refreshLibrary();
+    refreshRecentFiles();
+  }
+
+  function confirmDiscard(documentIds: string[], proceed: () => void) {
+    const risky = ops.atRiskDocuments(documentIds);
+    if (risky.length === 0) proceed();
+    else setPending({ kind: "discard", open: true, names: risky.map((doc) => doc.name), proceed });
+  }
+
+  function resolvePending(confirmed: boolean) {
+    if (!pending) return;
+    setPending({ ...pending, open: false });
+    if (confirmed) pending.proceed();
+  }
+
+  // The tab strip refocuses a neighbour only when a tab vanishes synchronously; closing is async.
+  function focusActiveTab() {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    stripRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }
+
+  async function closeTab(tabId: string) {
+    await perform(() => ops.closeTab(tabId));
+    focusActiveTab();
+  }
+
+  function openPath(path: string) {
+    if (!focused) return;
+    confirmDiscard(ops.exclusiveToPanel(focused), () => {
+      void perform(() => fileActions.openFileInPanel(focused, path));
+    });
+  }
+
+  async function chooseFileToOpen() {
+    try {
+      const path = await files.pickFileToOpen();
+      if (path !== null) openPath(path);
+    } catch (error) {
+      setNotice(message(error));
+    }
+  }
+
+  async function save(documentId: string, options: { as: boolean; overwrite?: boolean }) {
+    setNotice(null);
+    try {
+      const result = await fileActions.saveDocument(documentId, options);
+      if (result.status === "conflict") {
+        const name = runtime.documentsStore.getState().documents[documentId]?.name ?? "This file";
+        // A conflict only arises when saving to the document's own path, so Save As needs no new dialog.
+        setPending({
+          kind: "overwrite",
+          open: true,
+          name,
+          proceed: () => void save(documentId, { as: false, overwrite: true }),
+        });
+      } else if (result.status === "error") {
+        setNotice(result.message);
+      }
+    } catch (error) {
+      setNotice(message(error));
+    }
+    refreshLibrary();
+    refreshRecentFiles();
+  }
+
+  const handleDrop = useEffectEvent((paths: string[]) => {
+    const [first, ...rest] = paths;
+    if (first === undefined) return;
+    openPath(first);
+    for (const path of rest) void perform(() => fileActions.openFileInNewTab(path));
+  });
+  const reportDropUnavailable = useEffectEvent((error: unknown) => {
+    setNotice(`Dropping files onto the window is unavailable: ${message(error)}`);
+  });
+
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    // The adapter can also throw before returning a promise (outside the Tauri webview).
+    async function listen() {
+      try {
+        const unlisten = await files.onFilesDropped((paths) => handleDrop(paths));
+        if (cancelled) unlisten();
+        else stop = unlisten;
+      } catch (error) {
+        reportDropUnavailable(error);
+      }
+    }
+    void listen();
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [files]);
+
+  function setMode(ref: PanelRef, mode: PanelMode) {
+    tabsStore.getState().setLayout(setPanelMode(tabsStore.getState().layout, ref, mode));
+  }
+
+  function toggleSplit(on: boolean) {
+    if (!tab) return;
+    if (on) {
+      void perform(async () => void (await ops.addRightPanel(tab.id)));
+      return;
+    }
+    const ref: PanelRef = { tabId: tab.id, side: "right" };
+    setFocusedSide("left");
+    confirmDiscard(ops.exclusiveToPanel(ref), () => void perform(() => ops.removeRightPanel(tab.id)));
+  }
+
+  function renderPanel(panelSide: PanelSide, documentId: string, mode: PanelMode, tabId: string) {
+    const ref: PanelRef = { tabId, side: panelSide };
+    return (
+      <EditorPanel
+        key={`${tabId}:${panelSide}:${documentId}`}
+        runtime={runtime}
+        side={panelSide}
+        documentId={documentId}
+        mode={mode}
+        editor={editor}
+        recentFiles={recentFiles}
+        onModeChange={(next) => setMode(ref, next)}
+        onOpen={() => void chooseFileToOpen()}
+        onOpenRecent={(path) => {
+          setFocusedSide(panelSide);
+          openPath(path);
+        }}
+        onSave={(options) => void save(documentId, options)}
+        onFocus={() => setFocusedSide(panelSide)}
+      />
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <StatusReporter runtime={runtime} documentId={focusedDocumentId ?? null} />
+      {tab ? (
+        <div ref={stripRef}>
+          <TabStrip
+            tabs={tabItems}
+            activeId={tab.id}
+            onSelect={(id) => tabsStore.getState().activateTab(id)}
+            onClose={(id) => confirmDiscard(ops.exclusiveToTab(id), () => void closeTab(id))}
+            onNew={() => void perform(async () => void (await ops.newTab()))}
+            onRename={(id, title) => {
+              const renamed = layout.tabs.find((item) => item.id === id);
+              if (renamed) void perform(async () => void (await ops.renameDocument(renamed.left.documentId, title)));
+            }}
+            onReorder={(from, to) => tabsStore.getState().moveTab(from, to)}
+          />
+        </div>
+      ) : null}
+      <div className="flex items-center gap-4 px-5 pt-3">
+        <Button
+          variant="secondary"
+          size="sm"
+          aria-pressed={libraryOpen}
+          onClick={() => setLibraryOpen((open) => !open)}
+        >
+          Library
+        </Button>
+        <label className="inline-flex items-center gap-2 text-sm text-ink">
+          <Switch
+            aria-label="Split view"
+            checked={tab?.right != null}
+            disabled={!tab}
+            onCheckedChange={toggleSplit}
+          />
+          Split
+        </label>
+      </div>
+      {notice ? <Notice status="error" message={notice} onDismiss={() => setNotice(null)} /> : null}
+      <div className="flex min-h-0 flex-1 gap-5 p-5">
+        {libraryOpen ? (
+          <aside aria-label="Library" className="flex w-72 shrink-0 flex-col overflow-auto">
+            <LibrarySidebar
+              library={runtime.library}
+              onOpen={(id) => {
+                if (!focused) return;
+                confirmDiscard(ops.exclusiveToPanel(focused), () => {
+                  void perform(() => ops.showDocument(focused, id));
+                });
+              }}
+              onRename={async (id, name) => {
+                try {
+                  await ops.renameDocument(id, name);
+                } catch (error) {
+                  setNotice(message(error));
+                }
+              }}
+              onDelete={async (id) => {
+                try {
+                  const result = await ops.deleteDocument(id);
+                  if (!result.ok) setNotice(result.message);
+                } catch (error) {
+                  setNotice(message(error));
+                }
+              }}
+            />
+          </aside>
+        ) : null}
+        {tab ? (
+          <div
+            role="tabpanel"
+            aria-label={tabItems.find((item) => item.id === tab.id)?.title}
+            className="flex min-h-0 min-w-0 flex-1 gap-5"
+          >
+            {renderPanel("left", tab.left.documentId, tab.left.mode, tab.id)}
+            {tab.right ? renderPanel("right", tab.right.documentId, tab.right.mode, tab.id) : null}
+          </div>
+        ) : null}
+      </div>
+      <WorkspaceDialogs pending={pending} onResolve={resolvePending} />
+    </div>
+  );
+}

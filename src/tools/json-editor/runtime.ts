@@ -38,12 +38,14 @@ export interface WorkspaceRuntime extends Persistence {
 /** Wires stores, autosaver and actions onto a set of repositories. Needs no Tauri. */
 export async function createRuntime(input: RuntimeInput): Promise<WorkspaceRuntime> {
   const { documents, workspaceState, recentFiles, files, persistent, onError } = input;
-  const persistence = await startPersistence({
-    documents,
-    workspaceState,
-    onError: onError && ((_id, error) => onError(error)),
-  });
-  const settings = await createSettingsStore(workspaceState, onError);
+  const [persistence, settings] = await Promise.all([
+    startPersistence({
+      documents,
+      workspaceState,
+      onError: onError && ((_id, error) => onError(error)),
+    }),
+    createSettingsStore(workspaceState, onError),
+  ]);
   const ops = createWorkspaceOps({ ...persistence, repository: documents });
   return {
     ...persistence,
