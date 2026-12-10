@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import { lazy, useState } from "react";
 import { expect } from "storybook/test";
 import preview from "../../../.storybook/preview";
 import type { Tool } from "../tool-registry";
@@ -6,13 +6,24 @@ import { Shell } from "./shell";
 import { useShellStore } from "./shell-store";
 import { useStatusStore } from "./status-store";
 
+const Format = () => <p className="p-7">Format workspace</p>;
 const Hash = () => <p className="p-7">Hash workspace</p>;
-const Lazy = lazy(() => import("@/tools/json-editor"));
 
 const tools: Tool[] = [
-  { id: "json-editor", name: "JSON Editor", category: "format", component: Lazy },
+  { id: "format", name: "Formatter", category: "format", component: Format },
   { id: "sha", name: "SHA / MD5", category: "hash", component: Hash },
 ];
+
+// A fresh lazy component per call, so the Suspense fallback shows every time.
+function makeSlowTools(): Tool[] {
+  const Slow = lazy(
+    () =>
+      new Promise<{ default: typeof Format }>((resolve) => {
+        setTimeout(() => resolve({ default: Format }), 300);
+      }),
+  );
+  return [{ id: "format", name: "Formatter", category: "format", component: Slow }, tools[1]];
+}
 
 const meta = preview.meta({
   component: Shell,
@@ -34,9 +45,21 @@ const meta = preview.meta({
 
 export const FirstToolOpen = meta.story({
   play: async ({ canvas }) => {
-    await expect(await canvas.findByRole("heading", { name: "JSON editor" })).toBeVisible();
-    await expect(canvas.getByRole("heading", { level: 1, name: "JSON Editor" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { level: 1, name: "Formatter" })).toBeVisible();
+    await expect(canvas.getByText("Format workspace")).toBeVisible();
     await expect(canvas.getByText("Valid JSON")).toBeVisible();
+  },
+});
+
+export const LoadingTool = meta.story({
+  render: function Render(args) {
+    const [slowTools] = useState(makeSlowTools);
+    return <Shell {...args} tools={slowTools} />;
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Loading tool")).toBeVisible();
+    await expect(await canvas.findByText("Format workspace")).toBeVisible();
+    await expect(canvas.queryByText("Loading tool")).not.toBeInTheDocument();
   },
 });
 
