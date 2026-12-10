@@ -31,3 +31,6 @@ storybook-static
 .impeccable/decision-payload.json
 .impeccable/build/
 .impeccable/review/
+
+# subagent-driven-development scratch
+.superpowers/
