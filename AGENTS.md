@@ -59,9 +59,16 @@ pnpm install
 pnpm tauri dev            # run the desktop app
 pnpm storybook            # component workshop on :6006
 pnpm typecheck
-pnpm test                 # Storybook story tests (Vitest + a11y)
+pnpm test                 # unit tests + Storybook story tests (Vitest + a11y)
+pnpm release 0.2.0        # bump versions, commit, tag (push is manual)
 pnpm build                # typecheck + frontend build
 ```
+
+## CI and releases
+
+- `.github/workflows/ci.yml` runs on push/PR to `main`; `release.yml` runs on `v*` tags and reuses CI.
+- Never edit versions by hand; use `pnpm release <version>`. Cargo is the version source of truth for Tauri.
+- Auto-update uses the Tauri updater plugin. The signing key is in `~/.tauri/` and GitHub secrets, never in the repo. See `docs/superpowers/specs/2026-12-10-ci-release-autoupdate-design.md`.
 
 ## Build notes (macOS)
 

@@ -65,10 +65,22 @@ pnpm tauri dev
 | `pnpm tauri dev` | Run the desktop app with hot reload |
 | `pnpm storybook` | Component workshop on `localhost:6006` |
 | `pnpm typecheck` | TypeScript check |
-| `pnpm test` | Storybook story tests (Vitest + accessibility checks) |
+| `pnpm test` | Unit tests and Storybook story tests (Vitest + accessibility checks) |
+| `pnpm release <version>` | Bump versions, commit and tag a release |
 | `pnpm build` | Typecheck and build the frontend |
 
 Rust checks, from `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
+
+### Releasing
+
+```sh
+pnpm release 0.2.0                  # bump versions, commit, tag
+git push origin main v0.2.0         # CI runs, then the release is built and published
+```
+
+Pushing a `v*` tag builds the app, signs the updater artifacts, and publishes a GitHub Release. Installed apps pick it up on next launch. The updater signing key lives in `~/.tauri/` and in GitHub Actions secrets; back it up, because losing it means installed apps can no longer be updated.
+
+Builds are arm64 and not notarized (no Apple Developer account), so the first install needs an extra step: open **System Settings → Privacy & Security** and allow devkit, or run `xattr -dr com.apple.quarantine /Applications/devkit.app`. Updates made from inside the app do not need it.
 
 ### Architecture
 

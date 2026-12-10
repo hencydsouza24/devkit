@@ -1,69 +1,58 @@
 # CI, Release, and Auto-Update Design
 
-Status: SUPERSEDED on 2026-12-10. The project moved from GPUI to Tauri + React, so the custom in-app updater (approach A) is replaced by Tauri's built-in updater plugin. CI, release, and bundling goals still stand. A new design will follow.
+Status: implemented. Replaces the earlier GPUI-era design (custom Rust updater), which was dropped when the project moved to Tauri.
 
 ## Intent
 
-devkit is a macOS desktop toolkit built with Rust + GPUI. The user wants automated quality checks, tagged releases that publish installable builds, and in-app auto-update, without an Apple Developer account.
+devkit is a macOS desktop toolkit (Tauri 2 + React). Automate quality checks, publish installable builds from a version tag, and let installed apps update themselves, without an Apple Developer account.
 
 ## Goals
 
 - CI on every push and PR to `main`.
-- Pushing a `v*` tag publishes a GitHub Release with a `.dmg` (first install) and a `.zip` (updater payload), each with a SHA-256 file.
-- The app checks for updates on launch and can download, verify, swap, and relaunch itself.
+- Pushing a `v*` tag publishes a GitHub Release with a `.dmg` for first install and signed updater artifacts.
+- Installed apps check for updates on launch and can download, verify, install, and relaunch.
 
 ## Non-goals
 
-- Windows and Linux builds.
-- Intel (x86_64) builds. arm64 only; add to the build matrix on request.
+- Windows, Linux, and Intel macOS builds (arm64 only for now).
 - Apple code signing and notarization.
-- Sparkle or Homebrew distribution.
-- Delta updates, update channels, in-app release-notes UI.
+- Update channels, delta updates, in-app release-notes UI.
 
 ## Anti-goals
 
-- Updates must not trigger a Gatekeeper warning on an already-installed app.
-- A tag whose version disagrees with `Cargo.toml` must never publish a release.
-- Updater logic must not be coupled to GPUI or to any specific tool.
-
-## Constraints
-
-- Repo `hencydsouza24/devkit` is public: free macOS runners and unauthenticated GitHub API calls.
-- Metal shader compilation needs Xcode and the Metal Toolchain; the runner may need `xcodebuild -downloadComponent MetalToolchain`.
-- Principles from `AGENTS.md` apply: scalable, DRY, SOLID, idiomatic; pure logic separated from UI; `cargo fmt --check`, `clippy -D warnings`, `test`, `build` pass.
-- Unsigned app: users get a one-time Gatekeeper warning on first install from the `.dmg` (right-click Open, or `xattr -dr com.apple.quarantine`).
+- A tag that disagrees with the app versions must never publish a release.
+- An update whose signature does not verify must never be installed.
+- The signing key must never enter the repository.
 
 ## Approaches considered
 
-- **A. In-app Rust updater (chosen).** Queries the GitHub Releases API, downloads the zip itself (no quarantine flag), verifies SHA-256, swaps the bundle, relaunches. Full control, no extra framework, no Apple account needed.
-- **B. Sparkle.** Mature, but needs a bundled Objective-C framework, a GPUI bridge, EdDSA keys, and an appcast. Too heavy.
-- **C. Homebrew cask only.** Trivial, but no in-app update.
+- **Tauri updater plugin + `tauri-action` (chosen).** Built in, signs updates with its own minisign key (no Apple account), and `tauri-action` generates `latest.json` on GitHub Releases.
+- **Custom Rust updater.** The GPUI-era plan. Rejected: reimplements what the plugin does.
+- **Sparkle / Homebrew cask.** Heavier or without in-app update.
 
 ## Design
 
 ### CI (`.github/workflows/ci.yml`)
-Triggers: push and PR to `main`. Runner: macOS (arm64). Steps: checkout, ensure Metal Toolchain, Rust toolchain, cargo cache, `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `cargo build`.
+Runs on push and PR to `main`, and is reusable via `workflow_call`. Two jobs: **Frontend** (ubuntu: typecheck, unit and story tests with a11y, build) and **Rust** (macOS: fmt, clippy `-D warnings`, test). Cancels superseded runs.
 
 ### Release (`.github/workflows/release.yml`)
-Trigger: tag `v*`. Steps: verify tag equals `Cargo.toml` version (fail otherwise), release build, run `scripts/bundle-macos.sh`, create the GitHub Release with auto-generated notes and upload `Devkit-<version>-aarch64.dmg`, `Devkit-<version>-aarch64.zip`, and a `.sha256` for each.
+Triggered by tag `v*`. Runs CI first, then verifies the tag equals the versions in `src-tauri/Cargo.toml` and `package.json`, then builds with `tauri-action` for `aarch64-apple-darwin`, signs updater artifacts with `TAURI_SIGNING_PRIVATE_KEY` (+ password), and publishes a non-draft release with generated notes plus `latest.json`.
 
-### Bundling (`scripts/bundle-macos.sh`)
-Single script used by CI and runnable locally. Builds `Devkit.app` (Info.plist with name, bundle id, version from `Cargo.toml`, icon), ad-hoc signs it (`codesign -s -`, required for arm64 to run), and produces the dmg, zip, and checksums.
+### Versioning (`scripts/release.sh <version>`, `pnpm release`)
+Single entry point: bumps `package.json` and `src-tauri/Cargo.toml`, refreshes the lockfile, commits, and tags. It refuses on a dirty tree, a non-`main` branch, or an existing tag. Pushing is left to the user. The Tauri config has no `version`, so Cargo is its source of truth.
 
-### Updater (`src/app/updater/`)
-Behind an `Updater`-style trait so the shell depends on the abstraction. Split into:
-- Pure, unit-tested: semantic version comparison, release-asset selection (arm64 zip + matching `.sha256`), checksum verification, parsing the Releases API response.
-- Thin I/O: fetch latest release, download, swap `.app`, relaunch.
+### Bundling
+`app` and `dmg` targets. Ad-hoc signing identity (`-`), required for arm64 builds downloaded from the internet to run. `createUpdaterArtifacts: true` produces the `.app.tar.gz` and its `.sig`.
 
-Flow: on launch, fetch latest release; if newer than the running version, expose "update available" state to the UI; on user action, download zip, verify SHA-256, extract, atomically replace the running bundle, relaunch. Any failure leaves the current install untouched and is surfaced as a typed error. The HTTP client must fit GPUI's async model; this settles the "HTTP: decide when first needed" item in `AGENTS.md`.
+### Updater
+- Rust: `tauri-plugin-updater` (desktop only) and `tauri-plugin-process` (relaunch), with `updater:default` and `process:allow-restart` capabilities.
+- Config: public key in `tauri.conf.json`, endpoint `https://github.com/hencydsouza24/devkit/releases/latest/download/latest.json`, `requireSignedVersion` on.
+- Frontend: `src/lib/updater/` wraps the plugin (`updater.ts`), holds pure logic (`progress.ts`, unit-tested), and exposes a TanStack Query hook (`use-updater.ts`). `src/ui/update-banner/` is a presentational component with stories for every state. `src/app/update-notice.tsx` connects them. Outside Tauri (Storybook, browser) the check is skipped.
 
 ### Trust model
-SHA-256 protects against corruption. Authenticity rests on HTTPS to the user's GitHub repo; it is not a substitute for signing.
+Updates are verified against the embedded public key; HTTPS to GitHub is the transport. The private key lives at `~/.tauri/devkit.key` (password in `~/.tauri/devkit.key.password`) and in GitHub Actions secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Losing it means installed apps can never be updated; back it up.
 
-## Left to the builder
+## Known limits
 
-- Choice of HTTP client and async integration with GPUI (record the decision in `AGENTS.md`).
-- Update UI placement and wording (minimal banner/button is enough).
-- Bundle id, app icon source, check frequency beyond launch.
-- Whether the Metal Toolchain step is needed on the runner (verify in CI).
-- Whether to remove an old bundle backup after a successful relaunch.
+- The first install from the `.dmg` is ad-hoc signed, not notarized, so macOS asks the user to allow it in Privacy & Security (or `xattr -dr com.apple.quarantine /Applications/devkit.app`). Updates installed by the app itself do not trigger this.
+- Releases are arm64 only.
