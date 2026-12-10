@@ -11,18 +11,19 @@ import {
 } from "@/tools/json-editor/store/layout-edit";
 import type { PanelMode } from "@/tools/json-editor/store/layout";
 import type { OpResult } from "@/tools/json-editor/workspace-ops";
+import { CompareStatus } from "@/tools/json-editor/view/compare-status";
 import { LibrarySidebar } from "@/tools/json-editor/view/library-sidebar";
 import { Notice } from "@/tools/json-editor/view/notice";
 import { EditorPanel } from "@/tools/json-editor/view/panel";
 import { LIBRARY_QUERY_KEY, RECENT_FILES_QUERY_KEY } from "@/tools/json-editor/view/queries";
 import { StatusReporter } from "@/tools/json-editor/view/status-reporter";
+import { useCompare } from "@/tools/json-editor/view/use-compare";
 import { useTabItems } from "@/tools/json-editor/view/use-tab-items";
 import {
   WorkspaceDialogs,
   type PendingDialog,
 } from "@/tools/json-editor/view/workspace-dialogs";
-import { Button } from "@/ui/button/button";
-import { Switch } from "@/ui/switch/switch";
+import { WorkspaceToolbar } from "@/tools/json-editor/view/workspace-toolbar";
 import { TabStrip } from "@/ui/tab-strip/tab-strip";
 
 export interface WorkspaceProps {
@@ -57,6 +58,7 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
   const tab = layout.tabs.find((item) => item.id === layout.activeTabId);
   const side: PanelSide = focusedSide === "right" && tab?.right ? "right" : "left";
   const focused: PanelRef | null = tab ? { tabId: tab.id, side } : null;
+  const compare = useCompare(runtime, tab);
   const focusedDocumentId = tab ? (side === "right" ? tab.right?.documentId : tab.left.documentId) : null;
 
   function refreshLibrary() {
@@ -199,6 +201,9 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
         mode={mode}
         editor={editor}
         recentFiles={recentFiles}
+        decorate={compare.decorate[panelSide]}
+        decorationKey={compare.decorationKey}
+        handleRef={compare.handles[panelSide]}
         onModeChange={(next) => setMode(ref, next)}
         onOpen={() => {
           setFocusedSide(panelSide);
@@ -233,25 +238,17 @@ export function Workspace({ runtime, editor }: WorkspaceProps) {
           />
         </div>
       ) : null}
-      <div className="flex items-center gap-4 px-5 pt-3">
-        <Button
-          variant="secondary"
-          size="sm"
-          aria-pressed={libraryOpen}
-          onClick={() => setLibraryOpen((open) => !open)}
-        >
-          Library
-        </Button>
-        <label className="inline-flex items-center gap-2 text-sm text-ink">
-          <Switch
-            aria-label="Split view"
-            checked={tab?.right != null}
-            disabled={!tab}
-            onCheckedChange={toggleSplit}
-          />
-          Split
-        </label>
-      </div>
+      <WorkspaceToolbar
+        libraryOpen={libraryOpen}
+        onToggleLibrary={() => setLibraryOpen((open) => !open)}
+        split={{ checked: tab?.right != null, disabled: !tab, onChange: toggleSplit }}
+        compare={{
+          checked: compare.enabled,
+          disabled: !tab,
+          onChange: (on) => void perform(() => compare.setEnabled(on).then(() => undefined)),
+        }}
+      />
+      <CompareStatus compare={compare} />
       {notice ? <Notice status="error" message={notice} onDismiss={() => setNotice(null)} /> : null}
       <div className="flex min-h-0 flex-1 gap-5 p-5">
         {libraryOpen ? (

@@ -1,6 +1,6 @@
-import { useDeferredValue, useMemo, useState, type ComponentType } from "react";
+import { useDeferredValue, useMemo, useState, type ComponentType, type Ref } from "react";
 import { useStore } from "zustand";
-import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
+import type { JsonEditorHandle, JsonEditorProps, JsonPath } from "@/tools/json-editor/editor/json-editor";
 import { describeSave } from "@/lib/files/format-policy";
 import {
   effectiveSaveStyle,
@@ -24,6 +24,9 @@ export interface EditorPanelProps {
   mode: PanelMode;
   editor: ComponentType<JsonEditorProps>;
   recentFiles: readonly string[];
+  decorate?: (path: JsonPath) => string | undefined;
+  decorationKey?: number;
+  handleRef?: Ref<JsonEditorHandle>;
   onModeChange(mode: PanelMode): void;
   onOpen(): void;
   onOpenRecent(path: string): void;
@@ -54,6 +57,9 @@ export function EditorPanel({
   mode,
   editor: Editor,
   recentFiles,
+  decorate,
+  decorationKey,
+  handleRef,
   onModeChange,
   onOpen,
   onOpenRecent,
@@ -198,6 +204,9 @@ export function EditorPanel({
               mode={mode}
               ariaLabel={`${name} JSON editor`}
               readOnly={busy}
+              decorate={decorate}
+              decorationKey={decorationKey}
+              ref={handleRef}
               onModeChange={onModeChange}
               onTextChange={(text) => void documentsStore.getState().setText(documentId, text)}
             />
