@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { readFile, stat, writeFile } from "@tauri-apps/plugin-fs";
 import { SIZE_LIMITS, sha256Hex } from "@/tools/json-editor/logic/content";
 import { decodeUtf8Strict } from "@/lib/files/decode";
+import { isNotFoundError } from "@/lib/files/errors";
 
 export type FileErrorReason = "not-utf8" | "too-large" | "unreadable";
 
@@ -71,17 +72,13 @@ export async function fileHash(path: string): Promise<string | null> {
   try {
     ({ size } = await stat(path));
   } catch (error) {
-    if (isNotFound(error)) return null;
+    if (isNotFoundError(error)) return null;
     throw error;
   }
   if (size > SIZE_LIMITS.openFileBytes) throw new FileError("too-large");
   const decoded = decodeUtf8Strict(await readFile(path));
   if (!decoded.ok) throw new FileError(decoded.reason);
   return sha256Hex(decoded.text);
-}
-
-function isNotFound(error: unknown): boolean {
-  return /no such file|not found|os error 2\b|cannot find/i.test(String(error));
 }
 
 export function onFilesDropped(
