@@ -10,12 +10,12 @@ import {
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { PanelMode } from "@/tools/json-editor/store/layout";
 import type { PanelSide } from "@/tools/json-editor/store/layout-edit";
-import { Notice } from "@/tools/json-editor/view/notice";
+import { Notice } from "@/ui/molecules/notice/notice";
 import { OpenButton } from "@/tools/json-editor/view/open-button";
-import { Button } from "@/ui/button/button";
-import { Panel as PanelFrame } from "@/ui/panel/panel";
-import { SegmentedControl } from "@/ui/segmented-control/segmented-control";
-import type { Status } from "@/ui/status-badge/status-badge";
+import { Button } from "@/ui/atoms/button/button";
+import { Panel as PanelFrame } from "@/ui/molecules/panel/panel";
+import { SegmentedControl } from "@/ui/molecules/segmented-control/segmented-control";
+import type { Status } from "@/ui/atoms/status-badge/status-badge";
 
 export interface EditorPanelProps {
   runtime: WorkspaceRuntime;

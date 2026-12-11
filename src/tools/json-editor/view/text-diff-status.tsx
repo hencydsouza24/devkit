@@ -1,8 +1,8 @@
-import { Notice } from "@/tools/json-editor/view/notice";
+import { Notice } from "@/ui/molecules/notice/notice";
 import type { TextDiffController } from "@/tools/json-editor/view/use-text-diff";
-import { Button } from "@/ui/button/button";
-import { DiffSummary } from "@/ui/diff-summary/diff-summary";
-import { StatusBadge } from "@/ui/status-badge/status-badge";
+import { Button } from "@/ui/atoms/button/button";
+import { DiffSummary } from "@/ui/molecules/diff-summary/diff-summary";
+import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 
 /** Working states and approximations, as text plus the dashed "working" shape. */
 function Notes({ notes }: { notes: (string | null)[] }) {

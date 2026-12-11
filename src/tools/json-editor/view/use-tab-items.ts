@@ -2,7 +2,7 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { Layout } from "@/tools/json-editor/store/layout";
-import type { TabItem } from "@/ui/tab-strip/tab-strip";
+import type { TabItem } from "@/ui/organisms/tab-strip/tab-strip";
 
 /** Tab titles and dirty flags, selected so typing in a document does not re-render the strip. */
 export function useTabItems(runtime: WorkspaceRuntime, layout: Layout): TabItem[] {

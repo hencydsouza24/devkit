@@ -4,49 +4,7 @@
 @import "@fontsource/zen-kaku-gothic-new/latin-700.css";
 @import "@fontsource/jetbrains-mono/latin-400.css";
 @import "@fontsource/jetbrains-mono/latin-500.css";
-
-@theme {
-  --font-sans: "Zen Kaku Gothic New", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
-
-  --color-paper: #f5f7f2;
-  --color-panel: #fbfcf9;
-  --color-rule: #cbd4ce;
-  --color-dot: #b9c7c2;
-  --color-ink: #14182b;
-  --color-ink-muted: #565f6c;
-
-  --color-rail: #2b3fd6;
-  --color-rail-hover: #3548e0;
-  --color-rail-text: #e4e8ff;
-  --color-rail-muted: #c8d0ff;
-  --color-accent: #2b3fd6;
-  --color-accent-fg: #ffffff;
-
-  --color-cat-format: #2b3fd6;
-  --color-cat-encode: #f2b91c;
-  --color-cat-hash: #2e9e5b;
-  --color-cat-text: #7a4bd6;
-  --color-cat-network: #0e8fa6;
-  --color-cat-convert: #c2377f;
-
-  --color-ok: #1f7a45;
-  --color-ok-fill: #2e9e5b;
-  --color-warn: #8a5a00;
-  --color-warn-fill: #f2b91c;
-  --color-error: #c62d22;
-
-  --radius-control: 6px;
-  --radius-panel: 8px;
-
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 14px;
-  --text-lg: 18px;
-  --text-xl: 22px;
-
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-}
+@import "./tokens.css";
 
 @utility dot-grid {
   background-color: var(--color-panel);
@@ -55,6 +13,10 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: dark;
+  }
+
   html,
   body,
   #root {

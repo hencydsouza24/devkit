@@ -1,5 +1,5 @@
-import { Button } from "@/ui/button/button";
-import { LabeledSwitch } from "@/ui/switch/switch";
+import { Button } from "@/ui/atoms/button/button";
+import { LabeledSwitch } from "@/ui/molecules/labeled-switch/labeled-switch";
 
 export interface ToggleProps {
   checked: boolean;

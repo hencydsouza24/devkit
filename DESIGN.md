@@ -1,30 +1,31 @@
 ---
 name: devkit
-description: A calm study-notebook workspace for developer tools, with one colour per kind of tool.
+description: A dark design-tool canvas for developer tools, with one colour per kind of tool.
 colors:
-  paper: "#f5f7f2"
-  panel: "#fbfcf9"
-  rule: "#cbd4ce"
-  dot: "#b9c7c2"
-  ink: "#14182b"
-  ink-muted: "#565f6c"
-  rail: "#2b3fd6"
-  rail-hover: "#3548e0"
-  rail-text: "#e4e8ff"
-  rail-muted: "#c8d0ff"
-  accent: "#2b3fd6"
-  accent-fg: "#ffffff"
-  cat-format: "#2b3fd6"
+  paper: "#1b1c20"
+  panel: "#24262b"
+  rule: "#3a3e47"
+  dot: "#3a3d45"
+  ink: "#eceef2"
+  ink-muted: "#a3a9b4"
+  rail: "#141518"
+  rail-hover: "#262930"
+  rail-text: "#d7d9de"
+  rail-muted: "#9aa0ab"
+  accent: "#4c8dff"
+  accent-fg: "#06101f"
+  accent-hover: "#74a7ff"
+  cat-format: "#4c8dff"
   cat-encode: "#f2b91c"
-  cat-hash: "#2e9e5b"
-  cat-text: "#7a4bd6"
-  cat-network: "#0e8fa6"
-  cat-convert: "#c2377f"
-  ok: "#1f7a45"
-  ok-fill: "#2e9e5b"
-  warn: "#8a5a00"
+  cat-hash: "#3fbf74"
+  cat-text: "#9d76f0"
+  cat-network: "#2fb4cf"
+  cat-convert: "#e062a0"
+  ok: "#5fd08a"
+  ok-fill: "#3fbf74"
+  warn: "#f2b91c"
   warn-fill: "#f2b91c"
-  error: "#c62d22"
+  error: "#ff7b72"
 typography:
   title:
     fontFamily: "Zen Kaku Gothic New, ui-sans-serif, system-ui, sans-serif"
@@ -48,8 +49,8 @@ typography:
     fontSize: "13px"
     fontWeight: 400
 rounded:
-  control: "6px"
-  panel: "8px"
+  control: "8px"
+  panel: "10px"
 spacing:
   grid: "16px"
   sm: "8px"
@@ -62,7 +63,7 @@ components:
     height: "36px"
     padding: "0 16px"
   button-primary-hover:
-    backgroundColor: "{colors.rail-hover}"
+    backgroundColor: "{colors.accent-hover}"
   button-secondary:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.ink}"
@@ -84,37 +85,34 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Study Notebook"**
+**Creative North Star: "The Canvas"** (replaces "The Study Notebook", 2026-12-11)
 
-devkit opens like a notebook on a desk: calm pale paper, a faint dot grid under the work, and an ultramarine cover rail that holds the tools. It is a place to get a small job done and leave, so the interface never asks for attention. Colour is used for one job above all: telling the kinds of tool apart at a glance, one fixed hue per category.
-
-The system is light, quiet, and dense without feeling cramped. It uses real panes on a dot grid, standard controls, and a strict 16px rhythm. It rejects the dark-neon developer-tool default, decorative gradients, and any costume of a terminal.
+devkit is a workbench for developers and designers, so it opens like a design tool: graphite chrome, a dot-grid artboard under the work, and one electric blue for selection and action. Content is the brightest thing on screen. Colour is otherwise used to tell the kinds of tool apart, one fixed hue per category.
 
 **Key Characteristics:**
-- Pale green-white paper with a dot grid that stays a whisper.
-- One ultramarine rail and accent; category hues on tabs and bands only.
+- Dark graphite surfaces separated by tone and 1px rules.
+- One electric blue: selected tool, primary action, focus.
 - State is carried by shape as well as colour (solid, dashed, double).
 - Everything offline, local, and keyboard reachable.
 
 ## Colors
 
-A restrained paper-and-ink palette with one committed ultramarine and a fixed wheel of category hues.
+Graphite neutrals, one electric blue, and a fixed wheel of category hues. `src/styles/tokens.css` is the source of truth.
 
 ### Primary
-- **Cover Ultramarine** (#2b3fd6): the rail, the primary action, focus rings, and the Format category. Its rarity on the paper gives it weight.
+- **Selection Blue** (#4c8dff, hover #74a7ff): the selected tool, the primary action, focus rings, and the Format category. Text on it is #06101f.
 
 ### Secondary
-- **Category Wheel**: Format = ultramarine (#2b3fd6), Encode = mustard (#f2b91c), Hash = grass (#2e9e5b), Text = violet (#7a4bd6), Network = teal (#0e8fa6), Convert = magenta (#c2377f). Each is used for a tool's tab, band, and nothing else.
+- **Category Wheel**: Format = blue (#4c8dff), Encode = mustard (#f2b91c), Hash = green (#3fbf74), Text = violet (#9d76f0), Network = teal (#2fb4cf), Convert = magenta (#e062a0). Each is used for a tool's tab, band, and nothing else.
 
 ### Neutral
-- **Notebook Paper** (#f5f7f2): the app ground.
-- **Page White** (#fbfcf9): panes and inputs, always over the dot grid.
-- **Ruled Line** (#cbd4ce): borders and dividers.
-- **Dot Grey** (#b9c7c2): the dot grid and hover borders.
-- **Ink** (#14182b): text. **Margin Ink** (#565f6c): secondary text (AA on paper and panel).
+- **Rail** (#141518): the tool list. **Canvas** (#1b1c20): the app ground.
+- **Artboard** (#24262b): panes and inputs, over the dot grid.
+- **Rule** (#3a3e47): borders and dividers. **Dot** (#3a3d45): the dot grid.
+- **Ink** (#eceef2): text. **Muted Ink** (#a3a9b4): secondary text.
 
 ### State
-- **Valid** text #1f7a45, mark #2e9e5b. **Working** text #8a5a00, mark mustard. **Error** #c62d22. Mustard and magenta never carry text on paper.
+- **Valid** text #5fd08a, mark #3fbf74. **Working** #f2b91c. **Error** #ff7b72.
 
 ### Named Rules
 **The One Hue Per Tool Rule.** A tool owns exactly one category hue. It is used for the tab and band, never for body text or status.
@@ -143,30 +141,30 @@ A fixed 248px rail, a 56px top bar, a work area, and a 32px status strip. The wo
 
 ## Elevation & Depth
 
-Flat. Depth comes from tonal layering: paper ground, page-white panes, and ruled borders. There are no shadows at rest. Focus is a 2px ultramarine outline with a 2px offset.
+Flat. Depth comes from tonal layering: canvas ground, artboard panes, and ruled borders. There are no shadows at rest. Focus is a 2px blue outline with a 2px offset.
 
 ## Shapes
 
-Controls are 6px radius, panes are 8px, status marks are circles. Borders are 1px ruled lines. The error state uses a 2px dashed border; "working" uses a dashed ring; error marks use a double ring.
+Controls are 8px radius, panes are 10px, tags 4px, status marks are circles. Borders are 1px ruled lines. The error state uses a 2px dashed border; "working" uses a dashed ring; error marks use a double ring.
 
 ## Components
 
 ### Buttons
-- **Shape:** 6px radius, 36px tall, 16px side padding, 14px medium text.
-- **Primary:** ultramarine fill, white text; hover shifts to #3548e0.
-- **Secondary:** page-white fill, ruled border, ink text. **Ghost:** transparent, tinted on hover.
+- **Shape:** 8px radius, 36px tall, 16px side padding, 14px medium text.
+- **Primary:** blue fill, near-black text; hover shifts to #74a7ff.
+- **Secondary:** artboard fill, ruled border, ink text. **Ghost:** transparent, tinted on hover.
 - **Disabled:** 50% opacity, no pointer events.
 
 ### Inputs / Fields
-- **Style:** 36px, page-white fill, 1px ruled border, 6px radius.
-- **Hover:** border moves to Dot Grey.
+- **Style:** 36px, artboard fill, 1px ruled border, 8px radius.
+- **Hover:** border moves to Dot.
 - **Error:** 2px dashed vermilion border with `aria-invalid`.
 
 ### Switch
-- 36 x 20px track; off is paper with a ruled border and an ink thumb, on is ultramarine with a white thumb.
+- 36 x 20px track; off is canvas with a ruled border and an ink thumb, on is blue with a near-black thumb.
 
 ### Panel
-- Dot-grid body over page white, 8px radius, ruled border, and a paper header with a 12px bold label and mono metadata.
+- Dot-grid body over artboard, 10px radius, ruled border, and a header with a 12px bold label and mono metadata.
 
 ### Status Badge
 - A 10px mark plus a mono label. Valid is a solid dot, working a dashed ring, error a double ring.
@@ -174,13 +172,13 @@ Controls are 6px radius, panes are 8px, status marks are circles. Borders are 1p
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the dot grid at 16px and Dot Grey (#b9c7c2); it is felt, not seen.
-- **Do** reserve ultramarine for the rail, the single primary action, and focus.
+- **Do** keep the dot grid at 16px and Dot (#3a3d45); it is felt, not seen.
+- **Do** reserve blue for selection, the single primary action, and focus.
 - **Do** pair every state colour with a shape and a text label.
 - **Do** keep the app usable by keyboard alone, with a visible focus ring.
 
 ### Don't:
-- **Don't** use dark mode, glow, gradients, or glass; the notebook is light and flat.
+- **Don't** use glow, gradients, or glass; the canvas is flat. There is one theme, dark.
 - **Don't** use category hues as text colour or for status.
 - **Don't** add shadows at rest or nested cards.
 - **Don't** set mono type for labels that are not data.

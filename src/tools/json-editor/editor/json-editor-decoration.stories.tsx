@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { expect, waitFor, within, type userEvent as UserEventApi } from "storybook/test";
 import preview from "../../../../.storybook/preview";
-import { Button } from "@/ui/button/button";
+import { Button } from "@/ui/atoms/button/button";
 import { JsonEditor, type EditorMode, type JsonPath } from "./json-editor";
 
 const TEXT = '{"a":1,"b":2,"c":3}';

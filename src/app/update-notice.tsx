@@ -1,5 +1,5 @@
 import { useUpdater } from "@/lib/updater/use-updater";
-import { UpdateBanner } from "@/ui/update-banner/update-banner";
+import { UpdateBanner } from "@/ui/molecules/update-banner/update-banner";
 
 export function UpdateNotice() {
   const { state, install, restart, dismiss } = useUpdater();

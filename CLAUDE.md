@@ -22,7 +22,7 @@ Desktop toolkit of developer utilities in one app (JSON editor, JSON diff, parse
 | Shell / backend | Tauri 2 (`src-tauri/`, Rust) |
 | UI | React 19 + TypeScript + Vite |
 | Components | Base UI (`@base-ui/react`), unstyled primitives wrapped in `src/ui/` |
-| Styling | Tailwind CSS v4, design tokens in `src/styles/index.css` (`@theme`) |
+| Styling | Tailwind CSS v4, design tokens in `src/styles/tokens.css` (`@theme`) |
 | Component workshop | Storybook 11 (CSF Factories, Vitest + a11y) |
 | Local state | Zustand |
 | API calls | axios (`src/lib/http.ts`) + TanStack Query (`src/lib/query-client.ts`) |
@@ -36,9 +36,10 @@ src/
   main.tsx           bootstrap only
   app/               shell: providers, layout, tool registry, status strip
   tools/<tool>/      one folder per tool: logic (pure) + editor/store + view
-  ui/<component>/    design-system components (component.tsx + stories)
+  ui/                design system, atomic: atoms/ molecules/ organisms/ (component.tsx + stories)
+                     a layer imports only from the layers below it
   lib/               shared infra: storage, files, shortcuts, updater, http, query client
-  styles/            Tailwind entry + design tokens
+  styles/            Tailwind entry (index.css) + design tokens (tokens.css)
 src-tauri/           Rust backend and Tauri config
 docs/superpowers/    specs and plans
 ```

@@ -2,7 +2,6 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useEffect, useMemo, useState } from "react";
 import { useStatusStore } from "@/app/shell/status-store";
 import { loadFile, pickFileToOpen } from "@/lib/files/files";
-import { byteLength } from "@/lib/files/size";
 import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
 import { toUnifiedPatch } from "@/lib/text-diff/text-diff";
 import {
@@ -19,13 +18,13 @@ import {
   type DiffSide,
   type DiffViewMode,
 } from "@/tools/diff-checker/store/diff-checker-store";
-import { Button } from "@/ui/button/button";
-import { formatSize } from "@/ui/library-list/format-size";
-import { Panel } from "@/ui/panel/panel";
-import { SegmentedControl } from "@/ui/segmented-control/segmented-control";
-import { StatusBadge, type Status } from "@/ui/status-badge/status-badge";
-import { TextDiffToolbar } from "@/ui/text-diff-view/text-diff-toolbar";
-import { TextDiffView } from "@/ui/text-diff-view/text-diff-view";
+import { DiffEditPane, lineCount } from "@/tools/diff-checker/view/diff-edit-pane";
+import { Button } from "@/ui/atoms/button/button";
+import { Notice } from "@/ui/molecules/notice/notice";
+import { SegmentedControl } from "@/ui/molecules/segmented-control/segmented-control";
+import { StatusBadge, type Status } from "@/ui/atoms/status-badge/status-badge";
+import { TextDiffToolbar } from "@/ui/organisms/text-diff-view/text-diff-toolbar";
+import { TextDiffView } from "@/ui/organisms/text-diff-view/text-diff-view";
 
 export interface DiffCheckerWorkspaceProps {
   /** Override file picker for stories/tests. */
@@ -47,11 +46,6 @@ const VIEW_MODES: { value: DiffViewMode; label: string }[] = [
 const ALL_FILES_FILTER = [{ name: "All files", extensions: ["*"] }];
 const RECOMPUTE_DELAY_MS = 180;
 const NO_EXPANSION: ReadonlySet<number> = new Set();
-
-function lineCount(text: string): number {
-  if (text === "") return 0;
-  return text.split(/\r\n|\n|\r/).length;
-}
 
 function baseName(path: string): string {
   const parts = path.split(/[/\\]/);
@@ -311,7 +305,7 @@ export function DiffCheckerWorkspace({
       {latestUndo && viewMode === "diff" ? (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-rule bg-panel px-3 py-2 text-xs text-ink"
+          className="flex items-center justify-between gap-3 rounded-control border border-rule bg-panel px-3 py-2 text-xs text-ink"
         >
           <span>
             Merged change into {latestUndo.side === "left" ? leftLabel : rightLabel} ({undoStack.length} in undo history)
@@ -323,63 +317,24 @@ export function DiffCheckerWorkspace({
       ) : null}
 
       {message ? (
-        <div
-          role={message.status === "error" ? "alert" : "status"}
-          className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-rule bg-panel px-3 py-2"
-        >
-          <StatusBadge status={message.status} label={message.text} />
-          <Button variant="ghost" size="sm" onClick={() => setMessage(null)}>
-            Dismiss
-          </Button>
-        </div>
+        <Notice status={message.status} message={message.text} onDismiss={() => setMessage(null)} />
       ) : null}
 
       {viewMode === "edit" ? (
         <div className="flex min-h-0 flex-1 gap-5">
-          {(
-            [
-              { side: "left" as const, label: leftLabel, text: leftText },
-              { side: "right" as const, label: rightLabel, text: rightText },
-            ] as const
-          ).map((pane) => (
-            <Panel
-              key={pane.side}
-              title={pane.label}
-              meta={`${lineCount(pane.text)} lines · ${formatSize(byteLength(pane.text))}`}
-              className="min-w-0 flex-1"
-            >
-              <div className="flex h-full min-h-0 flex-col">
-                <div className="flex items-center gap-2 border-b border-rule bg-panel px-3 py-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void openSideFile(pane.side)}
-                  >
-                    Open file…
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={pane.text === ""}
-                    onClick={() => clear(pane.side)}
-                  >
-                    Clear
-                  </Button>
-                </div>
-                <textarea
-                  aria-label={`${pane.label} text`}
-                  value={pane.text}
-                  onChange={(event) => setSideText(pane.side, event.target.value)}
-                  placeholder={`Paste or open ${pane.label.toLowerCase()} text…`}
-                  spellCheck={false}
-                  className="min-h-0 w-full flex-1 resize-none bg-panel p-4 font-mono text-sm leading-5 text-ink focus:outline-none"
-                />
-              </div>
-            </Panel>
+          {(["left", "right"] as const).map((side) => (
+            <DiffEditPane
+              key={side}
+              label={side === "left" ? leftLabel : rightLabel}
+              text={side === "left" ? leftText : rightText}
+              onChange={(text) => setSideText(side, text)}
+              onOpenFile={() => void openSideFile(side)}
+              onClear={() => clear(side)}
+            />
           ))}
         </div>
       ) : state.status === "unavailable" ? (
-        <div role="alert" className="rounded-[var(--radius-panel)] border border-rule bg-panel p-4">
+        <div role="alert" className="rounded-panel border border-rule bg-panel p-4">
           <StatusBadge status="error" label={state.reason} />
         </div>
       ) : (

@@ -12,6 +12,7 @@
     "windows": [
       {
         "title": "devkit",
+        "theme": "Dark",
         "width": 1280,
         "height": 800,
         "minWidth": 960,

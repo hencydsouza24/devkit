@@ -1,7 +1,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { WorkspaceStateRepository } from "@/lib/storage/workspace-state";
 import type { Precision } from "@/lib/text-diff/text-diff";
-import type { DiffLayout } from "@/ui/text-diff-view/diff-lines";
+import type { DiffLayout } from "@/ui/organisms/text-diff-view/diff-lines";
 
 export const COMPARE_OPTIONS_KEY = "json.compareOptions";
 

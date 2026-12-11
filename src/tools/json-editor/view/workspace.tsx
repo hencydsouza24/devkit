@@ -1,8 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState, type ComponentType } from "react";
+import { useRef, useState, type ComponentType } from "react";
 import { useStore } from "zustand";
 import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
-import { sha256Hex } from "@/tools/json-editor/logic/content";
 import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
 import type { OpenFileResult } from "@/tools/json-editor/file-actions";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
@@ -14,32 +13,24 @@ import {
 import type { PanelMode } from "@/tools/json-editor/store/layout";
 import type { OpResult } from "@/tools/json-editor/workspace-ops";
 import { CompareStatus } from "@/tools/json-editor/view/compare-status";
-import {
-  checkOpenFilesOnDisk,
-  reloadFromDisk,
-  type DiskConflict,
-} from "@/tools/json-editor/view/disk-watch";
 import { LibrarySidebar } from "@/tools/json-editor/view/library-sidebar";
-import { Notice } from "@/tools/json-editor/view/notice";
+import { Notice } from "@/ui/molecules/notice/notice";
 import { EditorPanel } from "@/tools/json-editor/view/panel";
 import { ShortcutHelp } from "@/tools/json-editor/view/shortcut-help";
 import { createWorkspaceBindings } from "@/tools/json-editor/view/shortcuts";
 import { TextDiffInPlaceOf, type DiffStepHandle } from "@/tools/json-editor/view/text-diff-panel";
 import { LIBRARY_QUERY_KEY, RECENT_FILES_QUERY_KEY } from "@/tools/json-editor/view/queries";
 import { StatusReporter } from "@/tools/json-editor/view/status-reporter";
+import { useDiskConflicts } from "@/tools/json-editor/view/use-disk-conflicts";
+import { WorkspaceEmpty } from "@/tools/json-editor/view/workspace-empty";
 import { useCompareView } from "@/tools/json-editor/view/use-compare-view";
 import { useFileDrop } from "@/tools/json-editor/view/use-file-drop";
 import { useCompare } from "@/tools/json-editor/view/use-compare";
 import { useTabItems } from "@/tools/json-editor/view/use-tab-items";
 import { useWindowLifecycle } from "@/tools/json-editor/view/use-window-lifecycle";
-import {
-  WorkspaceDialogs,
-  type PendingDialog,
-} from "@/tools/json-editor/view/workspace-dialogs";
+import { WorkspaceDialogs } from "@/tools/json-editor/view/workspace-dialogs";
 import { WorkspaceToolbar } from "@/tools/json-editor/view/workspace-toolbar";
-import { Button } from "@/ui/button/button";
-import { Panel as PanelFrame } from "@/ui/panel/panel";
-import { TabStrip } from "@/ui/tab-strip/tab-strip";
+import { TabStrip } from "@/ui/organisms/tab-strip/tab-strip";
 
 export interface WorkspaceProps {
   runtime: WorkspaceRuntime;
@@ -64,12 +55,12 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [focusedSide, setFocusedSide] = useState<PanelSide>("left");
   const [notice, setNotice] = useState<string | null>(null);
-  const [pending, setPending] = useState<PendingDialog | null>(null);
-  const [missingIds, setMissingIds] = useState<ReadonlySet<string>>(() => new Set());
   const stripRef = useRef<HTMLDivElement>(null);
   const textDiffNavRef = useRef<DiffStepHandle | null>(null);
-  const acknowledgedHashesRef = useRef<Map<string, string>>(new Map());
-  const conflictQueueRef = useRef<DiskConflict[]>([]);
+  const { pending, setPending, missingIds, markSaved, onFocusCheck } = useDiskConflicts(
+    runtime,
+    (error) => setNotice(message(error)),
+  );
 
   const { data: recentFiles = [] } = useQuery({
     queryKey: RECENT_FILES_QUERY_KEY,
@@ -91,77 +82,6 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   function refreshRecentFiles() {
     void queryClient.invalidateQueries({ queryKey: RECENT_FILES_QUERY_KEY });
   }
-
-  const updateMissing = useCallback((documentId: string, missing: boolean) => {
-    setMissingIds((prev) => {
-      if (prev.has(documentId) === missing) return prev;
-      const next = new Set(prev);
-      if (missing) next.add(documentId);
-      else next.delete(documentId);
-      return next;
-    });
-  }, []);
-
-  const showNextConflict = useCallback(() => {
-    const next = conflictQueueRef.current.shift();
-    if (!next) return;
-    setPending({
-      kind: "disk-conflict",
-      open: true,
-      name: next.name,
-      proceed: () => {
-        void reloadFromDisk(
-          { documentsStore: runtime.documentsStore, files, onMissingChange: updateMissing },
-          next.documentId,
-          next.sourcePath,
-        )
-          .catch((error) => setNotice(message(error)))
-          .finally(showNextConflict);
-      },
-      cancel: () => {
-        acknowledgedHashesRef.current.set(next.documentId, next.diskHash);
-        showNextConflict();
-      },
-    });
-  }, [files, runtime.documentsStore, updateMissing]);
-
-  const onFocusCheck = useCallback(async () => {
-    await checkOpenFilesOnDisk({
-      documentsStore: runtime.documentsStore,
-      files,
-      sha256: sha256Hex,
-      acknowledgedHashes: acknowledgedHashesRef.current,
-      onMissingChange: updateMissing,
-      onConflict: (conflict) => {
-        const queued = conflictQueueRef.current.some((c) => c.documentId === conflict.documentId);
-        if (!queued) conflictQueueRef.current.push(conflict);
-      },
-      onError: (error) => console.error("devkit disk watch:", error),
-    });
-    setPending((current) => {
-      if (current?.open) return current;
-      const next = conflictQueueRef.current.shift();
-      if (!next) return current;
-      return {
-        kind: "disk-conflict",
-        open: true,
-        name: next.name,
-        proceed: () => {
-          void reloadFromDisk(
-            { documentsStore: runtime.documentsStore, files, onMissingChange: updateMissing },
-            next.documentId,
-            next.sourcePath,
-          )
-            .catch((error) => setNotice(message(error)))
-            .finally(showNextConflict);
-        },
-        cancel: () => {
-          acknowledgedHashesRef.current.set(next.documentId, next.diskHash);
-          showNextConflict();
-        },
-      };
-    });
-  }, [files, runtime.documentsStore, showNextConflict, updateMissing]);
 
   useWindowLifecycle({
     runtime,
@@ -227,8 +147,7 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     try {
       const result = await fileActions.saveDocument(documentId, options);
       if (result.status === "saved") {
-        updateMissing(documentId, false);
-        acknowledgedHashesRef.current.delete(documentId);
+        markSaved(documentId);
       } else if (result.status === "conflict") {
         const name = runtime.documentsStore.getState().documents[documentId]?.name ?? "This file";
         setPending({
@@ -436,19 +355,10 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
             </TextDiffInPlaceOf>
           </div>
         ) : (
-          <PanelFrame title="JSON Editor" className="min-w-0 flex-1">
-            <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-              <p className="text-sm text-ink-muted">No tabs open.</p>
-              <div className="flex items-center gap-3">
-                <Button size="sm" onClick={() => void perform(async () => void (await ops.newTab()))}>
-                  New tab
-                </Button>
-                <Button variant="secondary" size="sm" onClick={() => void chooseFileToOpen(null)}>
-                  Open file…
-                </Button>
-              </div>
-            </div>
-          </PanelFrame>
+          <WorkspaceEmpty
+            onNewTab={() => void perform(async () => void (await ops.newTab()))}
+            onOpenFile={() => void chooseFileToOpen(null)}
+          />
         )}
       </div>
       <WorkspaceDialogs pending={pending} onResolve={resolvePending} />

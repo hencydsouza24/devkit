@@ -9,6 +9,7 @@ import {
   type JSONParser,
 } from "vanilla-jsoneditor";
 import { syncDecorations } from "./decoration-sync";
+import "vanilla-jsoneditor/themes/jse-theme-dark.css";
 import "./editor-theme.css";
 
 export type JsonPath = string[];
@@ -197,5 +198,5 @@ export function JsonEditor({
     },
   }));
 
-  return <div ref={target} className="jse-theme-campus h-full" />;
+  return <div ref={target} className="jse-theme-dark jse-theme-campus h-full" />;
 }

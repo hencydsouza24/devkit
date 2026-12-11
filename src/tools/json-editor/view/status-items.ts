@@ -1,7 +1,7 @@
 import type { StatusItem } from "@/app/shell/status-store";
 import { byteLength, parseJson, SIZE_LIMITS } from "@/tools/json-editor/logic/content";
 import type { LiveDocument } from "@/tools/json-editor/store/documents-store";
-import { formatSize } from "@/ui/library-list/format-size";
+import { formatSize } from "@/lib/files/format-size";
 
 export type StatusDocument = Pick<LiveDocument, "text" | "kind" | "dirty" | "tooLargeToStore"> & {
   missingOnDisk?: boolean;

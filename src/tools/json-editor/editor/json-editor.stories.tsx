@@ -2,7 +2,7 @@ import { jsonrepair } from "jsonrepair";
 import { useRef, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../.storybook/preview";
-import { Button } from "@/ui/button/button";
+import { Button } from "@/ui/atoms/button/button";
 import {
   JsonEditor,
   type EditorMode,

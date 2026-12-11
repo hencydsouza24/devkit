@@ -1,9 +1,9 @@
 import type { CompareView } from "@/tools/json-editor/compare-options";
 import type { CompareController } from "@/tools/json-editor/view/use-compare";
-import { Button } from "@/ui/button/button";
-import { DiffSummary } from "@/ui/diff-summary/diff-summary";
-import { SegmentedControl } from "@/ui/segmented-control/segmented-control";
-import { StatusBadge } from "@/ui/status-badge/status-badge";
+import { Button } from "@/ui/atoms/button/button";
+import { DiffSummary } from "@/ui/molecules/diff-summary/diff-summary";
+import { SegmentedControl } from "@/ui/molecules/segmented-control/segmented-control";
+import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 
 const VIEWS = [
   { value: "data", label: "Data" },

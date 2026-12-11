@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Status } from "@/ui/status-badge/status-badge";
+import type { Status } from "@/ui/atoms/status-badge/status-badge";
 
 export interface StatusItem {
   id: string;

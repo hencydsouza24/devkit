@@ -1,6 +1,6 @@
 .jse-theme-campus {
   --jse-theme-color: var(--color-accent);
-  --jse-theme-color-highlight: var(--color-rail-hover);
+  --jse-theme-color-highlight: var(--color-accent-hover);
   --jse-background-color: var(--color-panel);
   --jse-text-color: var(--color-ink);
   --jse-text-color-inverse: var(--color-accent-fg);
@@ -21,7 +21,12 @@
   --jse-panel-border: 1px solid var(--color-rule);
   --jse-panel-background-border: 1px solid var(--color-rule);
   --jse-navigation-bar-background: var(--color-panel);
-  --jse-context-menu-background: var(--color-ink);
+  --jse-context-menu-background: var(--color-rail);
+  --jse-context-menu-color: var(--color-ink);
+  --jse-input-background: var(--color-paper);
+  --jse-svelte-select-background: var(--color-paper);
+  --list-background: var(--color-paper);
+  --jse-a-color: var(--color-accent);
 
   --jse-key-color: var(--color-ink);
   --jse-value-color: var(--color-ink);
@@ -58,8 +63,8 @@
 
   --jse-message-error-background: var(--color-error);
   --jse-message-error-color: var(--color-accent-fg);
-  --jse-message-action-background: rgb(0 0 0 / 0.25);
-  --jse-message-action-background-highlight: rgb(0 0 0 / 0.4);
+  --jse-message-action-background: rgb(255 255 255 / 0.25);
+  --jse-message-action-background-highlight: rgb(255 255 255 / 0.4);
 }
 
 .jse-theme-campus .diff-added {

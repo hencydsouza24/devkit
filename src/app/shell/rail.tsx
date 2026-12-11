@@ -60,8 +60,8 @@ export function Rail({
     <nav
       aria-label="Tools"
       data-collapsed={collapsed ? "true" : "false"}
-      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text transition-[width] duration-150 ease-out ${
-        collapsed ? "w-14" : "w-[248px]"
+      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text border-r border-rule transition-[width] duration-150 ease-out ${
+        collapsed ? "w-14" : "w-rail"
       }`}
     >
       <div
@@ -70,7 +70,7 @@ export function Rail({
         }`}
       >
         {!collapsed ? (
-          <p className="text-lg font-bold tracking-wide text-white">devkit</p>
+          <p className="text-lg font-bold tracking-wide text-ink">devkit</p>
         ) : null}
         {onToggleCollapse ? (
           <button
@@ -79,7 +79,7 @@ export function Rail({
             aria-expanded={!collapsed}
             title={`${toggleLabel} (${toggleShortcut})`}
             onClick={onToggleCollapse}
-            className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-rail-muted transition-colors duration-100 hover:bg-rail-hover hover:text-white"
+            className="inline-flex size-8 items-center justify-center rounded-control text-rail-muted transition-colors duration-100 hover:bg-rail-hover hover:text-ink"
           >
             <SidebarIcon collapsed={collapsed} />
           </button>
@@ -93,7 +93,7 @@ export function Rail({
               {category}
             </h2>
           ) : (
-            <div aria-hidden className="mx-3 my-1.5 h-px bg-white/15" />
+            <div aria-hidden className="mx-3 my-1.5 h-px bg-rule" />
           )}
           <ul>
             {group.map((tool) => {
@@ -107,15 +107,15 @@ export function Rail({
                       aria-current={active ? "page" : undefined}
                       title={tool.name}
                       onClick={() => onSelect(tool.id)}
-                      className={`flex h-9 w-full items-center justify-center gap-1 rounded-[var(--radius-control)] text-xs font-bold tracking-tight transition-colors duration-100 ease-out ${
+                      className={`flex h-9 w-full items-center justify-center gap-1 rounded-control text-xs font-bold tracking-tight transition-colors duration-100 ease-out ${
                         active
-                          ? "bg-paper text-ink"
+                          ? "bg-accent text-accent-fg"
                           : "text-rail-text hover:bg-rail-hover"
                       }`}
                     >
                       <span
                         aria-hidden
-                        className={`h-4 w-1.5 shrink-0 rounded-sm ${categories[tool.category]}`}
+                        className={`h-4 w-1.5 shrink-0 rounded-sm ${active ? "bg-accent-fg" : categories[tool.category]}`}
                       />
                       {/* Drawn by CSS: as DOM text, "JE" fails axe label-content-name-mismatch. */}
                       <span
@@ -135,13 +135,13 @@ export function Rail({
                     onClick={() => onSelect(tool.id)}
                     className={`flex w-full items-center gap-3 py-2.5 text-left text-base transition-colors duration-100 ease-out ${
                       active
-                        ? "ml-3 w-[calc(100%-0.75rem)] rounded-l-[var(--radius-control)] bg-paper pl-3 font-bold text-ink"
+                        ? "mx-3 w-[calc(100%-1.5rem)] rounded-control bg-accent px-3 font-bold text-accent-fg"
                         : "px-6 hover:bg-rail-hover"
                     }`}
                   >
                     <span
                       aria-hidden
-                      className={`h-[22px] w-2.5 shrink-0 rounded-sm ${categories[tool.category]}`}
+                      className={`h-[22px] w-2.5 shrink-0 rounded-sm ${active ? "bg-accent-fg" : categories[tool.category]}`}
                     />
                     <span className="truncate">{tool.name}</span>
                   </button>

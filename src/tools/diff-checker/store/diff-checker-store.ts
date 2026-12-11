@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { createSafeStorage } from "@/lib/storage/zustand-storage";
 import { MAX_MERGE_UNDO } from "@/lib/text-diff/text-diff-controller";
-import type { TextDiffToolbarOptions } from "@/ui/text-diff-view/text-diff-toolbar";
+import type { TextDiffToolbarOptions } from "@/ui/organisms/text-diff-view/text-diff-toolbar";
 
 export type DiffSide = "left" | "right";
 export type DiffViewMode = "edit" | "diff";

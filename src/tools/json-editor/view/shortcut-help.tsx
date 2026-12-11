@@ -11,7 +11,7 @@ export function ShortcutHelp() {
     >
       {SHORTCUT_SPECS.map((spec) => (
         <span key={spec.combo} className="inline-flex items-center gap-1.5">
-          <kbd className="rounded border border-rule bg-paper px-1.5 py-0.5 font-mono text-[11px] text-ink">
+          <kbd className="rounded border border-rule bg-paper px-1.5 py-0.5 font-mono text-2xs text-ink">
             {formatShortcut(spec.combo, isMac)}
           </kbd>
           <span>{spec.description}</span>

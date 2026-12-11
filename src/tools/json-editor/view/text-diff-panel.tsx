@@ -2,13 +2,13 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { TextDiffTab } from "@/tools/json-editor/view/use-compare-view";
 import { toUnifiedPatch } from "@/lib/text-diff/text-diff";
-import { Notice } from "@/tools/json-editor/view/notice";
+import { Notice } from "@/ui/molecules/notice/notice";
 import { MAX_WRAP_ROWS } from "@/lib/text-diff/text-diff-controller";
-import { TextDiffToolbar } from "@/ui/text-diff-view/text-diff-toolbar";
+import { TextDiffToolbar } from "@/ui/organisms/text-diff-view/text-diff-toolbar";
 import { MergeUndoNotice, TextDiffStatus } from "@/tools/json-editor/view/text-diff-status";
 import { useTextDiff } from "@/tools/json-editor/view/use-text-diff";
-import type { Status } from "@/ui/status-badge/status-badge";
-import { TextDiffView } from "@/ui/text-diff-view/text-diff-view";
+import type { Status } from "@/ui/atoms/status-badge/status-badge";
+import { TextDiffView } from "@/ui/organisms/text-diff-view/text-diff-view";
 
 export interface DiffStepHandle {
   next(): void;

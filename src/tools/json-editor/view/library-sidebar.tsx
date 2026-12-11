@@ -3,8 +3,8 @@ import { useState } from "react";
 import type { DocumentRepository } from "@/lib/storage/documents";
 import { filterLibrary } from "@/tools/json-editor/view/library-filter";
 import { LIBRARY_QUERY_KEY } from "@/tools/json-editor/view/queries";
-import { LibraryList } from "@/ui/library-list/library-list";
-import { StatusBadge } from "@/ui/status-badge/status-badge";
+import { LibraryList } from "@/ui/organisms/library-list/library-list";
+import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 
 export interface LibrarySidebarProps {
   library: DocumentRepository;

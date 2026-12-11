@@ -1,6 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
 import { baseName } from "@/tools/json-editor/file-actions";
-import { Button } from "@/ui/button/button";
+import { Button } from "@/ui/atoms/button/button";
 
 export interface OpenButtonProps {
   recentFiles: readonly string[];

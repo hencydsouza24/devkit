@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
-import { StatusBadge } from "@/ui/status-badge/status-badge";
+import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 import type { Tool } from "../tool-registry";
 import { Rail } from "./rail";
 import { useShellStore } from "./shell-store";

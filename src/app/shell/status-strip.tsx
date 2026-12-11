@@ -1,4 +1,4 @@
-import { StatusBadge } from "@/ui/status-badge/status-badge";
+import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 import type { StatusItem } from "./status-store";
 
 export interface StatusStripProps {

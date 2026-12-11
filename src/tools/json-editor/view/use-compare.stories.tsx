@@ -5,7 +5,7 @@ import preview from "../../../../.storybook/preview";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import { useCompare } from "./use-compare";
 import { createStoryRuntime, resetHarness } from "./workspace-story-support";
-import { Button } from "@/ui/button/button";
+import { Button } from "@/ui/atoms/button/button";
 
 interface ProbeProps {
   /** Called after every commit of the component that calls `useCompare`. */

@@ -1,4 +1,4 @@
-import { ConfirmDialog } from "@/ui/confirm-dialog/confirm-dialog";
+import { ConfirmDialog } from "@/ui/molecules/confirm-dialog/confirm-dialog";
 
 export type PendingDialog = { open: boolean; proceed(): void; cancel?(): void } & (
   | { kind: "discard"; names: string[] }
