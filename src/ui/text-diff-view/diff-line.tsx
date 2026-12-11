@@ -1,4 +1,4 @@
-import type { Chunk } from "@/tools/json-editor/logic/text-diff";
+import type { Chunk } from "@/lib/text-diff/text-diff";
 import { MAX_CELL_CHARS, TAB_SIZE, clipChunks, type ViewLine } from "./diff-lines";
 
 export type MergeDirection = "toLeft" | "toRight";

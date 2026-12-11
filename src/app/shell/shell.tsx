@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
 import { StatusBadge } from "@/ui/status-badge/status-badge";
 import type { Tool } from "../tool-registry";
 import { Rail } from "./rail";
@@ -13,8 +14,18 @@ export interface ShellProps {
 
 export function Shell({ tools }: ShellProps) {
   const activeId = useShellStore((state) => state.activeId);
+  const railCollapsed = useShellStore((state) => state.railCollapsed);
   const setActiveId = useShellStore((state) => state.setActiveId);
+  const toggleRail = useShellStore((state) => state.toggleRail);
   const items = useStatusStore((state) => state.items);
+
+  useShortcuts([
+    {
+      combo: "Mod+B",
+      description: "Toggle sidebar",
+      run: toggleRail,
+    },
+  ]);
 
   const active = tools.find((tool) => tool.id === activeId) ?? tools[0];
   if (!active) return null;
@@ -22,7 +33,13 @@ export function Shell({ tools }: ShellProps) {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <Rail tools={tools} activeId={active.id} onSelect={setActiveId} />
+      <Rail
+        tools={tools}
+        activeId={active.id}
+        onSelect={setActiveId}
+        collapsed={railCollapsed}
+        onToggleCollapse={toggleRail}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={active.name} />
         <main className="flex min-h-0 flex-1 flex-col">

@@ -1,4 +1,4 @@
-import { byteLength, checkSize } from "@/tools/json-editor/logic/content";
+import { byteLength, checkSize } from "@/lib/files/size";
 import {
   collapseUnchanged,
   diffText,
@@ -7,12 +7,11 @@ import {
   type DiffRow,
   type TextDiffOptions,
   type TextDiffResult,
-} from "@/tools/json-editor/logic/text-diff";
-
-export type { CompareView } from "@/tools/json-editor/compare-options";
+} from "@/lib/text-diff/text-diff";
 
 export const MAX_COMBINED_LINES = 200_000;
 export const MAX_WRAP_ROWS = 5_000;
+export const MAX_MERGE_UNDO = 10;
 export const CONTEXT_LINES = 3;
 
 export type TextDiffState =

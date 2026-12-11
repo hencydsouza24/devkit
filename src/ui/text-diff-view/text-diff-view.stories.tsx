@@ -1,6 +1,6 @@
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../.storybook/preview";
-import { collapseUnchanged, diffText, type DiffRow } from "@/tools/json-editor/logic/text-diff";
+import { collapseUnchanged, diffText, type DiffRow } from "@/lib/text-diff/text-diff";
 import { ROW_HEIGHT } from "./diff-line";
 import { TextDiffView } from "./text-diff-view";
 

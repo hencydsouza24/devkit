@@ -1,4 +1,6 @@
-export const MAX_MERGE_UNDO = 10;
+import { MAX_MERGE_UNDO } from "@/lib/text-diff/text-diff-controller";
+
+export { MAX_MERGE_UNDO };
 
 export const STALE_UNDO_MESSAGE = "The text changed after the merge; nothing was restored";
 

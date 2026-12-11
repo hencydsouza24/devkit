@@ -1,11 +1,21 @@
-import type { CompareOptions } from "@/tools/json-editor/compare-options";
-import { Toggle } from "@/tools/json-editor/view/workspace-toolbar";
+import type { Precision } from "@/lib/text-diff/text-diff";
 import { Button } from "@/ui/button/button";
 import { SegmentedControl } from "@/ui/segmented-control/segmented-control";
+import { LabeledSwitch } from "@/ui/switch/switch";
+import type { DiffLayout } from "@/ui/text-diff-view/diff-lines";
+
+export interface TextDiffToolbarOptions {
+  layout: DiffLayout;
+  precision: Precision;
+  ignoreWhitespace: boolean;
+  ignoreCase: boolean;
+  hideUnchanged: boolean;
+  wrap: boolean;
+}
 
 export interface TextDiffToolbarProps {
-  options: CompareOptions;
-  onChange(patch: Partial<CompareOptions>): void;
+  options: TextDiffToolbarOptions;
+  onChange(patch: Partial<TextDiffToolbarOptions>): void;
   /** Set when wrap cannot be used right now: shown next to the switch. */
   wrapUnavailable: string | undefined;
   copyDisabled: boolean;
@@ -22,7 +32,13 @@ const PRECISIONS = [
   { value: "char", label: "Character" },
 ] as const;
 
-export function TextDiffToolbar({ options, onChange, wrapUnavailable, copyDisabled, onCopyPatch }: TextDiffToolbarProps) {
+export function TextDiffToolbar({
+  options,
+  onChange,
+  wrapUnavailable,
+  copyDisabled,
+  onCopyPatch,
+}: TextDiffToolbarProps) {
   const toggle = (key: "ignoreWhitespace" | "ignoreCase" | "hideUnchanged") => ({
     checked: options[key],
     disabled: false,
@@ -42,18 +58,16 @@ export function TextDiffToolbar({ options, onChange, wrapUnavailable, copyDisabl
         options={[...PRECISIONS]}
         onChange={(precision) => onChange({ precision })}
       />
-      <Toggle label="Ignore whitespace" ariaLabel="Ignore whitespace" props={toggle("ignoreWhitespace")} />
-      <Toggle label="Ignore case" ariaLabel="Ignore case" props={toggle("ignoreCase")} />
-      <Toggle label="Hide unchanged" ariaLabel="Hide unchanged lines" props={toggle("hideUnchanged")} />
+      <LabeledSwitch label="Ignore whitespace" ariaLabel="Ignore whitespace" {...toggle("ignoreWhitespace")} />
+      <LabeledSwitch label="Ignore case" ariaLabel="Ignore case" {...toggle("ignoreCase")} />
+      <LabeledSwitch label="Hide unchanged" ariaLabel="Hide unchanged lines" {...toggle("hideUnchanged")} />
       <span className="inline-flex items-center gap-2">
-        <Toggle
+        <LabeledSwitch
           label="Wrap"
           ariaLabel="Wrap lines"
-          props={{
-            checked: options.wrap && wrapUnavailable === undefined,
-            disabled: wrapUnavailable !== undefined,
-            onChange: (wrap) => onChange({ wrap }),
-          }}
+          checked={options.wrap && wrapUnavailable === undefined}
+          disabled={wrapUnavailable !== undefined}
+          onChange={(wrap) => onChange({ wrap })}
         />
         {wrapUnavailable ? <span className="text-xs text-ink-muted">{wrapUnavailable}</span> : null}
       </span>

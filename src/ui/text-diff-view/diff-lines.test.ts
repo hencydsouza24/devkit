@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CollapsedRow, DiffRow } from "@/tools/json-editor/logic/text-diff";
+import type { CollapsedRow, DiffRow } from "@/lib/text-diff/text-diff";
 import {
   CLIPPED_NOTE_COLUMNS,
   MAX_CELL_CHARS,

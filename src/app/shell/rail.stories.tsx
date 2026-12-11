@@ -57,3 +57,18 @@ export const GroupedByCategory = meta.story({
     await expect(canvas.getAllByRole("button")).toHaveLength(4);
   },
 });
+
+export const Collapsed = meta.story({
+  args: { collapsed: true, onToggleCollapse: fn() },
+  play: async ({ canvas, userEvent, args }) => {
+    const nav = canvas.getByRole("navigation", { name: "Tools" });
+    await expect(nav).toHaveAttribute("data-collapsed", "true");
+    await expect(canvas.queryByText("devkit")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "JSON Editor" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Expand sidebar" }));
+    await expect(args.onToggleCollapse).toHaveBeenCalledTimes(1);
+  },
+});

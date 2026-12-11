@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffText, type TextDiffOptions } from "@/tools/json-editor/logic/text-diff";
+import { collapseUnchanged, diffText, type TextDiffOptions } from "@/lib/text-diff/text-diff";
 import {
   MAX_COMBINED_LINES,
   MAX_WRAP_ROWS,
@@ -8,8 +8,7 @@ import {
   deriveTextDiffState,
   planMerge,
   type TextDiffState,
-} from "@/tools/json-editor/view/text-diff-controller";
-import { collapseUnchanged } from "@/tools/json-editor/logic/text-diff";
+} from "@/lib/text-diff/text-diff-controller";
 
 const OPTIONS: TextDiffOptions = { ignoreWhitespace: false, ignoreCase: false, precision: "word" };
 const MB = 1024 * 1024;

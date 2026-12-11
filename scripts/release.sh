@@ -29,7 +29,8 @@ perl -0pi -e "s/^version = \".*\"/version = \"$version\"/m" src-tauri/Cargo.toml
 (cd src-tauri && cargo update --workspace --quiet)
 
 git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-git commit -m "chore: release v$version"
+# Nothing to commit when the files already carry this version (first release).
+git diff --cached --quiet || git commit -m "chore: release v$version"
 git tag -a "v$version" -m "v$version"
 
 echo "Created v$version. Publish with:"

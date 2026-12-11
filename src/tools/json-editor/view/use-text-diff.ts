@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
 import type { CompareOptions } from "@/tools/json-editor/compare-options";
-import type { CollapsedRow, DiffRow, TextDiffOptions } from "@/tools/json-editor/logic/text-diff";
+import type { CollapsedRow, DiffRow, TextDiffOptions } from "@/lib/text-diff/text-diff";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { TextDiffTab } from "@/tools/json-editor/view/use-compare-view";
 import type { MergeUndoEntry } from "@/tools/json-editor/view/merge-undo";
@@ -12,7 +12,7 @@ import {
   hideUnchanged,
   planMerge,
   type TextDiffState,
-} from "@/tools/json-editor/view/text-diff-controller";
+} from "@/lib/text-diff/text-diff-controller";
 import { RECOMPUTE_DELAY_MS } from "@/tools/json-editor/view/use-compare";
 
 export interface TextDiffController {

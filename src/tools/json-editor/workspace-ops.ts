@@ -104,10 +104,14 @@ export function createWorkspaceOps(deps: WorkspaceOpsDeps): WorkspaceOps {
 
   async function closeTab(tabId: string): Promise<OpResult> {
     if (!layout().tabs.some((tab) => tab.id === tabId)) return { ok: true };
-    const released = await release(exclusiveToTab(tabId));
+    const exclusive = exclusiveToTab(tabId);
+    const emptyScratches = exclusive.filter(
+      (id) => live(id)?.kind === "scratch" && live(id)?.text === "",
+    );
+    const released = await release(exclusive);
     if (!released.ok) return stays(released);
     tabsStore.getState().closeTab(tabId);
-    if (layout().tabs.length === 0) await newTab();
+    await Promise.all(emptyScratches.map((id) => repository.remove(id).catch(() => undefined)));
     return { ok: true };
   }
 

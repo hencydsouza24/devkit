@@ -27,13 +27,18 @@ export interface LoadedFile {
   hadBom: boolean;
 }
 
-const JSON_FILTERS = [
+export interface FileFilter {
+  name: string;
+  extensions: string[];
+}
+
+const JSON_FILTERS: FileFilter[] = [
   { name: "JSON", extensions: ["json", "jsonl", "ndjson"] },
   { name: "All files", extensions: ["*"] },
 ];
 
-export function pickFileToOpen(): Promise<string | null> {
-  return open({ multiple: false, directory: false, filters: JSON_FILTERS });
+export function pickFileToOpen(filters: FileFilter[] = JSON_FILTERS): Promise<string | null> {
+  return open({ multiple: false, directory: false, filters });
 }
 
 export function pickFileToSave(suggestedName: string): Promise<string | null> {

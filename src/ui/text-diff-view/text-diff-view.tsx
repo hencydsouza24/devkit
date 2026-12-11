@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffectEvent, useId, useEffect, useMemo, useRef } from "react";
-import type { CollapsedRow, DiffRow } from "@/tools/json-editor/logic/text-diff";
+import type { CollapsedRow, DiffRow } from "@/lib/text-diff/text-diff";
 import { DiffLine, ROW_HEIGHT, type MergeDirection } from "./diff-line";
 import { lineHunkId, maxLineChars, toViewLines, type DiffLayout } from "./diff-lines";
 

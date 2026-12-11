@@ -35,7 +35,7 @@ const meta = preview.meta({
     ),
   ],
   beforeEach: () => {
-    useShellStore.setState({ activeId: null });
+    useShellStore.setState({ activeId: null, railCollapsed: false });
     useStatusStore.setState({
       items: [{ id: "valid", label: "Valid JSON", status: "valid" }],
     });
@@ -72,5 +72,16 @@ export const SwitchTool = meta.story({
       "aria-current",
       "page",
     );
+  },
+});
+
+export const CollapseAndExpandSidebar = meta.story({
+  play: async ({ canvas, userEvent }) => {
+    const nav = canvas.getByRole("navigation", { name: "Tools" });
+    await expect(nav).toHaveAttribute("data-collapsed", "false");
+    await userEvent.click(canvas.getByRole("button", { name: "Collapse sidebar" }));
+    await expect(nav).toHaveAttribute("data-collapsed", "true");
+    await userEvent.click(canvas.getByRole("button", { name: "Expand sidebar" }));
+    await expect(nav).toHaveAttribute("data-collapsed", "false");
   },
 });

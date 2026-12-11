@@ -6,15 +6,22 @@ import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 export interface WindowLifecycleHandlers {
   runtime: WorkspaceRuntime;
   onFocusCheck: () => Promise<void>;
+  onFlushError?: (error: unknown) => void;
 }
 
 /**
  * Flushes pending autosaves on window blur and before window close (in Tauri),
  * and runs the disk-change check on launch and whenever the window regains focus.
  */
-export function useWindowLifecycle({ runtime, onFocusCheck }: WindowLifecycleHandlers): void {
+export function useWindowLifecycle({
+  runtime,
+  onFocusCheck,
+  onFlushError,
+}: WindowLifecycleHandlers): void {
   const focusCheckRef = useRef(onFocusCheck);
   focusCheckRef.current = onFocusCheck;
+  const flushErrorRef = useRef(onFlushError);
+  flushErrorRef.current = onFlushError;
 
   useEffect(() => {
     let checking = false;
@@ -63,6 +70,8 @@ export function useWindowLifecycle({ runtime, onFocusCheck }: WindowLifecycleHan
             await runtime.autosaver.flush();
           } catch (error) {
             console.error("devkit flush on close:", error);
+            flushErrorRef.current?.(error);
+            return;
           }
           await appWindow.destroy();
         })

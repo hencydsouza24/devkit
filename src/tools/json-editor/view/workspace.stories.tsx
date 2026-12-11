@@ -72,14 +72,15 @@ export const NewAndCloseTabs = meta.story({
   },
 });
 
-export const ClosingTheLastTabOpensAFreshOne = meta.story({
+export const ClosingTheLastTabShowsEmptyState = meta.story({
   play: async ({ canvas, userEvent }) => {
     const only = await canvas.findByRole("tab", { name: "Untitled 1" });
     only.focus();
     await userEvent.keyboard("{Delete}");
-    await waitFor(() => expect(canvas.getAllByRole("tab")).toHaveLength(1));
-    // Untitled 1 is still in the library, so the fresh scratch document is Untitled 2.
-    await waitFor(() => expect(canvas.getByRole("tab")).toHaveAccessibleName("Untitled 2"));
+    await waitFor(() => expect(canvas.queryAllByRole("tab")).toHaveLength(0));
+    await expect(await canvas.findByText("No tabs open.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "New tab" }));
+    await waitFor(() => expect(canvas.getByRole("tab")).toHaveAccessibleName("Untitled 1"));
     await expect(await canvas.findByRole("textbox", { name: LEFT })).toHaveValue("");
   },
 });

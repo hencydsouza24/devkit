@@ -1,5 +1,5 @@
 import { Button } from "@/ui/button/button";
-import { Switch } from "@/ui/switch/switch";
+import { LabeledSwitch } from "@/ui/switch/switch";
 
 export interface ToggleProps {
   checked: boolean;
@@ -16,20 +16,6 @@ export interface WorkspaceToolbarProps {
   onToggleShortcuts(): void;
 }
 
-export function Toggle({ label, ariaLabel, props }: { label: string; ariaLabel: string; props: ToggleProps }) {
-  return (
-    <label className="inline-flex items-center gap-2 text-sm text-ink">
-      <Switch
-        aria-label={ariaLabel}
-        checked={props.checked}
-        disabled={props.disabled}
-        onCheckedChange={props.onChange}
-      />
-      {label}
-    </label>
-  );
-}
-
 export function WorkspaceToolbar({
   libraryOpen,
   onToggleLibrary,
@@ -43,8 +29,8 @@ export function WorkspaceToolbar({
       <Button variant="secondary" size="sm" aria-pressed={libraryOpen} onClick={onToggleLibrary}>
         Library
       </Button>
-      <Toggle label="Split" ariaLabel="Split view" props={split} />
-      <Toggle label="Compare" ariaLabel="Compare" props={compare} />
+      <LabeledSwitch label="Split" ariaLabel="Split view" {...split} />
+      <LabeledSwitch label="Compare" ariaLabel="Compare" {...compare} />
       <div className="ml-auto">
         <Button variant="ghost" size="sm" aria-pressed={shortcutsOpen} onClick={onToggleShortcuts}>
           Shortcuts

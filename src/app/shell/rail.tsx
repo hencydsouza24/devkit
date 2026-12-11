@@ -1,3 +1,4 @@
+import { formatShortcut, isMacPlatform } from "@/lib/shortcuts/shortcuts";
 import { categories, type Category } from "@/ui/category";
 import type { Tool } from "../tool-registry";
 
@@ -5,6 +6,8 @@ export interface RailProps {
   tools: readonly Tool[];
   activeId: string;
   onSelect: (id: string) => void;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 function groupByCategory(tools: readonly Tool[]) {
@@ -17,21 +20,113 @@ function groupByCategory(tools: readonly Tool[]) {
   return [...groups];
 }
 
-export function Rail({ tools, activeId, onSelect }: RailProps) {
+function toolMonogram(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
+
+function SidebarIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <rect x="2" y="2.5" width="12" height="11" rx="2" />
+      <path d="M6 2.5v11" />
+      {collapsed ? <path d="M9.5 6.5 11 8l-1.5 1.5" /> : <path d="M11 6.5 9.5 8 11 9.5" />}
+    </svg>
+  );
+}
+
+export function Rail({
+  tools,
+  activeId,
+  onSelect,
+  collapsed = false,
+  onToggleCollapse,
+}: RailProps) {
+  const toggleShortcut = formatShortcut("Mod+B", isMacPlatform());
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
   return (
     <nav
       aria-label="Tools"
-      className="flex w-[248px] shrink-0 flex-col overflow-y-auto bg-rail py-5 text-rail-text"
+      data-collapsed={collapsed ? "true" : "false"}
+      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text transition-[width] duration-150 ease-out ${
+        collapsed ? "w-14" : "w-[248px]"
+      }`}
     >
-      <p className="px-6 pb-4 text-lg font-bold tracking-wide text-white">devkit</p>
+      <div
+        className={`flex items-center pb-3 ${
+          collapsed ? "justify-center px-2" : "justify-between px-6"
+        }`}
+      >
+        {!collapsed ? (
+          <p className="text-lg font-bold tracking-wide text-white">devkit</p>
+        ) : null}
+        {onToggleCollapse ? (
+          <button
+            type="button"
+            aria-label={toggleLabel}
+            aria-expanded={!collapsed}
+            title={`${toggleLabel} (${toggleShortcut})`}
+            onClick={onToggleCollapse}
+            className="inline-flex size-8 items-center justify-center rounded-[var(--radius-control)] text-rail-muted transition-colors duration-100 hover:bg-rail-hover hover:text-white"
+          >
+            <SidebarIcon collapsed={collapsed} />
+          </button>
+        ) : null}
+      </div>
+
       {groupByCategory(tools).map(([category, group]) => (
         <section key={category} className="pb-2">
-          <h2 className="px-6 pt-4 pb-1.5 text-xs font-bold uppercase tracking-wider text-rail-muted">
-            {category}
-          </h2>
+          {!collapsed ? (
+            <h2 className="px-6 pt-3 pb-1.5 text-xs font-bold uppercase tracking-wider text-rail-muted">
+              {category}
+            </h2>
+          ) : (
+            <div aria-hidden className="mx-3 my-1.5 h-px bg-white/15" />
+          )}
           <ul>
             {group.map((tool) => {
               const active = tool.id === activeId;
+              if (collapsed) {
+                return (
+                  <li key={tool.id} className="px-2 py-0.5">
+                    <button
+                      type="button"
+                      aria-label={tool.name}
+                      aria-current={active ? "page" : undefined}
+                      title={tool.name}
+                      onClick={() => onSelect(tool.id)}
+                      className={`flex h-9 w-full items-center justify-center gap-1 rounded-[var(--radius-control)] text-xs font-bold tracking-tight transition-colors duration-100 ease-out ${
+                        active
+                          ? "bg-paper text-ink"
+                          : "text-rail-text hover:bg-rail-hover"
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className={`h-4 w-1.5 shrink-0 rounded-sm ${categories[tool.category]}`}
+                      />
+                      {/* Drawn by CSS: as DOM text, "JE" fails axe label-content-name-mismatch. */}
+                      <span
+                        aria-hidden
+                        data-monogram={toolMonogram(tool.name)}
+                        className="before:content-[attr(data-monogram)]"
+                      />
+                    </button>
+                  </li>
+                );
+              }
               return (
                 <li key={tool.id}>
                   <button
@@ -40,7 +135,7 @@ export function Rail({ tools, activeId, onSelect }: RailProps) {
                     onClick={() => onSelect(tool.id)}
                     className={`flex w-full items-center gap-3 py-2.5 text-left text-base transition-colors duration-100 ease-out ${
                       active
-                        ? "ml-3 w-[calc(100%-0.75rem)] bg-paper pl-3 font-bold text-ink"
+                        ? "ml-3 w-[calc(100%-0.75rem)] rounded-l-[var(--radius-control)] bg-paper pl-3 font-bold text-ink"
                         : "px-6 hover:bg-rail-hover"
                     }`}
                   >
@@ -48,7 +143,7 @@ export function Rail({ tools, activeId, onSelect }: RailProps) {
                       aria-hidden
                       className={`h-[22px] w-2.5 shrink-0 rounded-sm ${categories[tool.category]}`}
                     />
-                    {tool.name}
+                    <span className="truncate">{tool.name}</span>
                   </button>
                 </li>
               );

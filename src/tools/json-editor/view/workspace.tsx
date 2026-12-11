@@ -37,6 +37,8 @@ import {
   type PendingDialog,
 } from "@/tools/json-editor/view/workspace-dialogs";
 import { WorkspaceToolbar } from "@/tools/json-editor/view/workspace-toolbar";
+import { Button } from "@/ui/button/button";
+import { Panel as PanelFrame } from "@/ui/panel/panel";
 import { TabStrip } from "@/ui/tab-strip/tab-strip";
 
 export interface WorkspaceProps {
@@ -161,7 +163,12 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     });
   }, [files, runtime.documentsStore, showNextConflict, updateMissing]);
 
-  useWindowLifecycle({ runtime, onFocusCheck });
+  useWindowLifecycle({
+    runtime,
+    onFocusCheck,
+    onFlushError: (error) =>
+      setNotice(`Could not save before closing: ${message(error)}`),
+  });
 
   async function perform(task: () => Promise<OpResult | OpenFileResult | undefined>) {
     setNotice(null);
@@ -204,10 +211,12 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     });
   }
 
-  async function chooseFileToOpen(ref: PanelRef) {
+  async function chooseFileToOpen(ref: PanelRef | null) {
     try {
       const path = await files.pickFileToOpen();
-      if (path !== null) openPath(path, ref);
+      if (path === null) return;
+      if (ref) openPath(path, ref);
+      else void perform(() => fileActions.openFileInNewTab(path));
     } catch (error) {
       setNotice(message(error));
     }
@@ -271,7 +280,7 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
         if (tab) confirmDiscard(ops.exclusiveToTab(tab.id), () => void closeTab(tab.id));
       },
       openFile: () => {
-        if (focused) void chooseFileToOpen(focused);
+        void chooseFileToOpen(focused);
       },
       save: () => {
         if (focusedDocumentId) void save(focusedDocumentId, { as: false });
@@ -426,7 +435,21 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
               {tab.right ? renderPanel("right", tab.right.documentId, tab.right.mode, tab.id) : null}
             </TextDiffInPlaceOf>
           </div>
-        ) : null}
+        ) : (
+          <PanelFrame title="JSON Editor" className="min-w-0 flex-1">
+            <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
+              <p className="text-sm text-ink-muted">No tabs open.</p>
+              <div className="flex items-center gap-3">
+                <Button size="sm" onClick={() => void perform(async () => void (await ops.newTab()))}>
+                  New tab
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => void chooseFileToOpen(null)}>
+                  Open file…
+                </Button>
+              </div>
+            </div>
+          </PanelFrame>
+        )}
       </div>
       <WorkspaceDialogs pending={pending} onResolve={resolvePending} />
     </div>

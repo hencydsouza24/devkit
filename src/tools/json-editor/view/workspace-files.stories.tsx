@@ -48,7 +48,7 @@ export const TooLargeToStore = meta.story({
     canvas.getByRole("tab", { name: "Untitled 1" }).focus();
     await userEvent.keyboard("{Delete}");
     await userEvent.click(await screen.findByRole("button", { name: "Close anyway" }));
-    await waitFor(() => expect(canvas.getByRole("tab", { name: "Untitled 2" })).toBeVisible());
+    await waitFor(() => expect(canvas.getByText("No tabs open.")).toBeVisible());
     await waitFor(() => expect(canvas.queryByText(notice)).not.toBeInTheDocument());
   },
 });
@@ -146,7 +146,7 @@ export const LibrarySidebar = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "Delete Settings" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Open Settings" })).not.toBeInTheDocument());
-    await expect(await canvas.findByRole("tab", { name: /Untitled/ })).toBeVisible();
+    await expect(await canvas.findByText("No tabs open.")).toBeVisible();
   },
 });
 

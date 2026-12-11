@@ -1,4 +1,4 @@
-import type { Chunk, CollapsedRow, DiffRow } from "@/tools/json-editor/logic/text-diff";
+import type { Chunk, CollapsedRow, DiffRow } from "@/lib/text-diff/text-diff";
 
 /** A line longer than this is cut when drawn: a 5 MB minified line must not become a 5 MB DOM node. */
 export const MAX_CELL_CHARS = 5_000;

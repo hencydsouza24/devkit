@@ -63,12 +63,14 @@ describe("closeTab", () => {
     expect((await h.repository.get(documentId))?.content).toBe("[1]");
   });
 
-  it("opens a fresh scratch tab when the last tab closes", async () => {
+  it("closes the last tab without opening a new one and removes empty scratch docs", async () => {
     const only = firstTab();
+    const docId = only.left.documentId;
     await h.ops.closeTab(only.id);
-    expect(layout().tabs).toHaveLength(1);
-    expect(firstTab().id).not.toBe(only.id);
-    expect(docs()[firstTab().left.documentId]?.kind).toBe("scratch");
+    expect(layout().tabs).toHaveLength(0);
+    expect(layout().activeTabId).toBeNull();
+    expect(docs()[docId]).toBeUndefined();
+    expect(await h.repository.get(docId)).toBeNull();
   });
 
   it("keeps the tab and its document when saving fails", async () => {
@@ -229,11 +231,11 @@ describe("deleteDocument", () => {
     expect(await h.repository.get(id)).toBeNull();
   });
 
-  it("opens a fresh tab when the only open document is deleted", async () => {
+  it("leaves no tabs open when the only open document is deleted", async () => {
     const id = firstTab().left.documentId;
     await h.ops.deleteDocument(id);
-    expect(layout().tabs).toHaveLength(1);
-    expect(firstTab().left.documentId).not.toBe(id);
+    expect(layout().tabs).toHaveLength(0);
+    expect(await h.repository.get(id)).toBeNull();
   });
 
   it("removes the right panel that shows it", async () => {
