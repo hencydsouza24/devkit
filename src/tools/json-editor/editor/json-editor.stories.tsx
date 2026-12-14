@@ -13,26 +13,19 @@ import {
 interface HarnessProps {
   initialText: string;
   initialMode?: EditorMode;
-  decorate?: (path: JsonPath) => string | undefined;
   revealPath?: JsonPath;
   repair?: boolean;
-  decorateOnDemand?: boolean;
-  onDecorate?: (path: JsonPath) => void;
   onTextChange?: (text: string) => void;
 }
 
 function Harness({
   initialText,
   initialMode = "text",
-  decorate,
   revealPath,
   repair = false,
-  decorateOnDemand = false,
-  onDecorate,
   onTextChange,
 }: HarnessProps) {
   const [text, setText] = useState(initialText);
-  const [marked, setMarked] = useState(false);
   const [renders, setRenders] = useState(0);
   const [mode, setMode] = useState<EditorMode>(initialMode);
   const editor = useRef<JsonEditorHandle>(null);
@@ -52,11 +45,6 @@ function Harness({
         <Button variant="secondary" onClick={() => setRenders(renders + 1)}>
           Rerender {renders}
         </Button>
-        {decorateOnDemand ? (
-          <Button variant="secondary" onClick={() => setMarked(true)}>
-            Mark changes
-          </Button>
-        ) : null}
         {repair ? (
           <Button variant="secondary" onClick={() => setText(jsonrepair(text))}>
             Repair
@@ -89,16 +77,6 @@ function Harness({
           mode={mode}
           ariaLabel="Spike document"
           onModeChange={setMode}
-          decorate={
-            decorateOnDemand && !marked
-              ? undefined
-              : decorate &&
-                ((path) => {
-                  onDecorate?.(path);
-                  return decorate(path);
-                })
-          }
-          decorationKey={Number(marked)}
           onTextChange={(next) => {
             setText(next);
             onTextChange?.(next);
@@ -175,20 +153,16 @@ export const UndoAcrossModeSwitch = meta.story({
   },
 });
 
-export const DecorationAndScroll = meta.story({
+export const ExpandAndScroll = meta.story({
   args: {
     initialMode: "tree",
     initialText: JSON.stringify({
       a: Array.from({ length: 60 }, (_, i) => i),
       z: { b: { deep: "found me" } },
     }),
-    decorate: (path) => (path.join(".") === "a" ? "diff-added" : undefined),
     revealPath: ["z", "b", "deep"],
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await waitFor(() =>
-      expect(canvasElement.querySelector(".diff-added")).not.toBeNull(),
-    );
     const inView = (el: Element) => {
       const box = el.getBoundingClientRect();
       const frame = canvasElement
@@ -196,6 +170,8 @@ export const DecorationAndScroll = meta.story({
         .getBoundingClientRect();
       return box.top >= frame.top && box.bottom <= frame.bottom;
     };
+
+    await canvas.findByText("z");
 
     // The engine expands small documents by default; collapse "z" the way a
     // user does so the target node is genuinely not rendered.
@@ -212,53 +188,6 @@ export const DecorationAndScroll = meta.story({
       canvas.getByRole("button", { name: "Scroll to path" }),
     );
     await waitFor(() => expect(inView(key)).toBe(true));
-  },
-});
-
-export const DecorationKeyRefreshesDecorations = meta.story({
-  args: {
-    initialMode: "tree",
-    initialText: '{"a":1,"b":2}',
-    decorate: (path) => (path.join(".") === "b" ? "diff-changed" : undefined),
-    decorateOnDemand: true,
-  },
-  play: async ({ canvas, canvasElement, userEvent }) => {
-    await canvas.findByText("b");
-    await expect(canvasElement.querySelector(".diff-changed")).toBeNull();
-    await userEvent.click(canvas.getByRole("button", { name: "Mark changes" }));
-    await waitFor(() =>
-      expect(canvasElement.querySelector(".diff-changed")).not.toBeNull(),
-    );
-  },
-});
-
-export const UnstableDecorateDoesNotRefresh = meta.story({
-  args: {
-    initialMode: "tree",
-    initialText: '{"a":1,"b":2}',
-    decorate: (path) => (path.join(".") === "a" ? "diff-added" : undefined),
-    onDecorate: fn(),
-  },
-  play: async ({ args, canvas, canvasElement, userEvent }) => {
-    await waitFor(() =>
-      expect(canvasElement.querySelector(".diff-added")).not.toBeNull(),
-    );
-    const callsAfterMount = (args.onDecorate as ReturnType<typeof fn>).mock
-      .calls.length;
-    await expect(callsAfterMount).toBeGreaterThan(0);
-
-    // Every click re-renders the parent with a brand new inline decorate.
-    for (const count of [1, 2, 3]) {
-      await userEvent.click(
-        canvas.getByRole("button", { name: `Rerender ${count - 1}` }),
-      );
-      await canvas.findByRole("button", { name: `Rerender ${count}` });
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200));
-
-    await expect(
-      (args.onDecorate as ReturnType<typeof fn>).mock.calls.length,
-    ).toBe(callsAfterMount);
   },
 });
 

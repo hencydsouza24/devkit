@@ -10,7 +10,7 @@ import {
   updateOriginalDoc,
   Change,
 } from "@codemirror/merge";
-import { Annotation, ChangeSet, Compartment, Text, Transaction, type Extension } from "@codemirror/state";
+import { Annotation, ChangeSet, Compartment, EditorState, Text, Transaction, type Extension } from "@codemirror/state";
 import { EditorView, highlightActiveLine, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { textChanges } from "@/lib/text-diff/text-diff-changes";
 import { keptHistory, keepHistory } from "@/ui/organisms/merge-view/merge-history";
@@ -41,6 +41,8 @@ export interface MergeViewProps {
   /** Editors sharing a key get their undo history back after being rebuilt or reopened. */
   historyKey?: string;
   options: TextDiffToolbarOptions;
+  /** For text derived from something else: select and copy, but no edits and no copy arrows. */
+  readOnly?: boolean;
   ref?: Ref<MergeViewHandle>;
   /** The change that next/previous landed on. */
   onPosition?(position: { index: number; total: number } | null): void;
@@ -62,7 +64,7 @@ const asDoc = (text: string) => Text.of(text.split(/\r\n|\r|\n/));
 
 /** The single module that knows about the merge editor library. */
 export function MergeView(props: MergeViewProps) {
-  const { left, right, options, leftLabel, rightLabel, historyKey, ref } = props;
+  const { left, right, options, leftLabel, rightLabel, historyKey, readOnly = false, ref } = props;
   const isJson = looksLikeJson(left) || looksLikeJson(right);
   const { layout, wrap, hideUnchanged, ignoreWhitespace, ignoreCase, precision } = options;
   const host = useRef<HTMLDivElement>(null);
@@ -144,6 +146,7 @@ export function MergeView(props: MergeViewProps) {
       mergeViewTheme,
       wrap ? EditorView.lineWrapping : [],
       listen(side),
+      EditorState.readOnly.of(readOnly),
     ];
 
     const button = (label: string, text: string, run: (event: MouseEvent) => void) => {
@@ -181,7 +184,7 @@ export function MergeView(props: MergeViewProps) {
             original: asDoc(latest.current.left),
             diffConfig: diffConfig(),
             collapseUnchanged: hideUnchanged ? COLLAPSE : undefined,
-            mergeControls: (type, action) => {
+            mergeControls: readOnly ? false : (type, action) => {
               const toLeft = type === "accept";
               const label = toLeft ? "Keep new" : "Restore old";
               const element = button(label, label, () => {});
@@ -225,7 +228,7 @@ export function MergeView(props: MergeViewProps) {
         b: { doc: asDoc(latest.current.right), extensions: extensions("right", latest.current.rightLabel) },
         diffConfig: diffConfig(),
         collapseUnchanged: hideUnchanged ? COLLAPSE : undefined,
-        revertControls: "a-to-b",
+        revertControls: readOnly ? undefined : "a-to-b",
         renderRevertControl: () => {
           const group = document.createElement("div");
           // The library positions each control by `top`, so the group has to be out of flow.
@@ -255,7 +258,7 @@ export function MergeView(props: MergeViewProps) {
       editors.current = null;
       moved();
     };
-  }, [layout, wrap, hideUnchanged, ignoreWhitespace, ignoreCase, precision, leftLabel, rightLabel, historyKey]);
+  }, [layout, wrap, hideUnchanged, ignoreWhitespace, ignoreCase, precision, leftLabel, rightLabel, historyKey, readOnly]);
 
   useEffect(() => {
     const current = editors.current;

@@ -8,7 +8,6 @@ import {
   type JSONEditorPropsOptional,
   type JSONParser,
 } from "vanilla-jsoneditor";
-import { syncDecorations } from "./decoration-sync";
 import "vanilla-jsoneditor/themes/jse-theme-dark.css";
 import "./editor-theme.css";
 
@@ -28,10 +27,6 @@ export interface JsonEditorProps {
   onTextChange: (text: string) => void;
   onModeChange?: (mode: EditorMode) => void;
   readOnly?: boolean;
-  decorate?: (path: JsonPath) => string | undefined;
-  // Hosts bump decorationKey when the decoration result changes; a new
-  // decorate identity alone never refreshes the tree.
-  decorationKey?: string | number;
   ref?: Ref<JsonEditorHandle>;
 }
 
@@ -63,7 +58,6 @@ interface Latest {
   mode: EditorMode;
   ariaLabel: string;
   readOnly: boolean;
-  decorate: JsonEditorProps["decorate"];
   onTextChange: (text: string) => void;
   onModeChange: JsonEditorProps["onModeChange"];
 }
@@ -87,7 +81,6 @@ function createEngine(
       mainMenuBar: false,
       navigationBar: false,
       statusBar: true,
-      onClassName: (path) => latest.current.decorate?.(path.map(String)),
       onChange: (content) => {
         const next = contentToText(content);
         editorText.current = next;
@@ -109,20 +102,16 @@ export function JsonEditor({
   onTextChange,
   onModeChange,
   readOnly = false,
-  decorate,
-  decorationKey,
   ref,
 }: JsonEditorProps) {
   const target = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const editorText = useRef(text);
-  const appliedDecorationKey = useRef(decorationKey);
   const latest = useRef<Latest>({
     text,
     mode,
     ariaLabel,
     readOnly,
-    decorate,
     onTextChange,
     onModeChange,
   });
@@ -133,7 +122,6 @@ export function JsonEditor({
       mode,
       ariaLabel,
       readOnly,
-      decorate,
       onTextChange,
       onModeChange,
     };
@@ -161,29 +149,6 @@ export function JsonEditor({
     editorText.current = text;
     engine.current?.update({ text });
   }, [text]);
-
-  useEffect(() => {
-    if (appliedDecorationKey.current === decorationKey) return;
-    appliedDecorationKey.current = decorationKey;
-    const instance = engine.current;
-    if (!instance) return;
-    void syncDecorations(
-      {
-        isTree: () => latest.current.mode === "tree",
-        isCurrent: () => engine.current === instance,
-        setClassName: (onClassName) => instance.updateProps({ onClassName }),
-        settle: () => instance.refresh(),
-        rebuild: async () => {
-          const host = target.current;
-          if (!host) return;
-          engine.current = null;
-          await instance.destroy();
-          if (target.current === host) engine.current = createEngine(host, latest, editorText);
-        },
-      },
-      (path) => latest.current.decorate?.(path),
-    );
-  }, [decorationKey]);
 
   useImperativeHandle(ref, () => ({
     async expand(path) {

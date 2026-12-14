@@ -11,7 +11,8 @@ export interface WorkspaceToolbarProps {
   libraryOpen: boolean;
   onToggleLibrary(): void;
   split: ToggleProps;
-  compare: ToggleProps;
+  /** Absent with no document open. */
+  onOpenInCompare?: () => void;
   shortcutsOpen: boolean;
   onToggleShortcuts(): void;
 }
@@ -20,7 +21,7 @@ export function WorkspaceToolbar({
   libraryOpen,
   onToggleLibrary,
   split,
-  compare,
+  onOpenInCompare,
   shortcutsOpen,
   onToggleShortcuts,
 }: WorkspaceToolbarProps) {
@@ -30,7 +31,9 @@ export function WorkspaceToolbar({
         Library
       </Button>
       <LabeledSwitch label="Split" ariaLabel="Split view" {...split} />
-      <LabeledSwitch label="Compare" ariaLabel="Compare" {...compare} />
+      <Button variant="secondary" size="sm" disabled={!onOpenInCompare} onClick={onOpenInCompare}>
+        Open in Compare
+      </Button>
       <div className="ml-auto">
         <Button variant="ghost" size="sm" aria-pressed={shortcutsOpen} onClick={onToggleShortcuts}>
           Shortcuts

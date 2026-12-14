@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ComponentType } from "react";
 import { useStore } from "zustand";
+import { useShellStore } from "@/app/shell/shell-store";
+import { COMPARE_TOOL_ID, requestCompare } from "@/lib/compare-handoff";
 import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
-import type { JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
+import type { JsonEditorHandle, JsonEditorProps } from "@/tools/json-editor/editor/json-editor";
 import type { OpenFileResult } from "@/tools/json-editor/file-actions";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import {
@@ -12,20 +14,16 @@ import {
 } from "@/tools/json-editor/store/layout-edit";
 import type { PanelMode } from "@/tools/json-editor/store/layout";
 import type { OpResult } from "@/tools/json-editor/workspace-ops";
-import { CompareStatus } from "@/tools/json-editor/view/compare-status";
 import { LibrarySidebar } from "@/tools/json-editor/view/library-sidebar";
 import { Notice } from "@/ui/molecules/notice/notice";
 import { EditorPanel } from "@/tools/json-editor/view/panel";
 import { ShortcutHelp } from "@/tools/json-editor/view/shortcut-help";
 import { createWorkspaceBindings } from "@/tools/json-editor/view/shortcuts";
-import { TextDiffInPlaceOf, type DiffStepHandle } from "@/tools/json-editor/view/text-diff-panel";
 import { LIBRARY_QUERY_KEY, RECENT_FILES_QUERY_KEY } from "@/tools/json-editor/view/queries";
 import { StatusReporter } from "@/tools/json-editor/view/status-reporter";
 import { useDiskConflicts } from "@/tools/json-editor/view/use-disk-conflicts";
 import { WorkspaceEmpty } from "@/tools/json-editor/view/workspace-empty";
-import { useCompareView } from "@/tools/json-editor/view/use-compare-view";
 import { useFileDrop } from "@/tools/json-editor/view/use-file-drop";
-import { useCompare } from "@/tools/json-editor/view/use-compare";
 import { useTabItems } from "@/tools/json-editor/view/use-tab-items";
 import { useWindowLifecycle } from "@/tools/json-editor/view/use-window-lifecycle";
 import { WorkspaceDialogs } from "@/tools/json-editor/view/workspace-dialogs";
@@ -36,8 +34,6 @@ export interface WorkspaceProps {
   runtime: WorkspaceRuntime;
   /** The editor engine. Injected so the engine loads only where it is used. */
   editor: ComponentType<JsonEditorProps>;
-  /** How long a text change waits before compare recomputes. */
-  compareDelayMs?: number;
 }
 
 const RECENT_LIMIT = 10;
@@ -46,7 +42,7 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
+export function Workspace({ runtime, editor }: WorkspaceProps) {
   const { tabsStore, ops, fileActions, files } = runtime;
   const queryClient = useQueryClient();
   const layout = useStore(tabsStore, (state) => state.layout);
@@ -56,7 +52,8 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   const [focusedSide, setFocusedSide] = useState<PanelSide>("left");
   const [notice, setNotice] = useState<string | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const textDiffNavRef = useRef<DiffStepHandle | null>(null);
+  const leftHandle = useRef<JsonEditorHandle>(null);
+  const rightHandle = useRef<JsonEditorHandle>(null);
   const { pending, setPending, missingIds, markSaved, onFocusCheck } = useDiskConflicts(
     runtime,
     (error) => setNotice(message(error)),
@@ -71,8 +68,6 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
   const tab = layout.tabs.find((item) => item.id === layout.activeTabId);
   const side: PanelSide = focusedSide === "right" && tab?.right ? "right" : "left";
   const focused: PanelRef | null = tab ? { tabId: tab.id, side } : null;
-  const { compareView, setCompareView, textDiffTab } = useCompareView(runtime, tab);
-  const compare = useCompare(runtime, tab, compareDelayMs, textDiffTab !== null);
   const focusedDocumentId = tab ? (side === "right" ? tab.right?.documentId : tab.left.documentId) : null;
 
   function refreshLibrary() {
@@ -192,6 +187,22 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
     confirmDiscard(ops.exclusiveToPanel(ref), () => void perform(() => ops.removeRightPanel(tab.id)));
   }
 
+  /** Hands the tab's documents to the Compare tool: both panels, or one against an empty side. */
+  function openInCompare() {
+    if (!tab) return;
+    const { documents } = runtime.documentsStore.getState();
+    const left = documents[tab.left.documentId];
+    const right = tab.right ? documents[tab.right.documentId] : undefined;
+    requestCompare({
+      leftText: left?.text ?? "",
+      rightText: right?.text ?? "",
+      leftLabel: left?.name ?? "Original",
+      rightLabel: right?.name ?? "Modified",
+      view: "json",
+    });
+    useShellStore.getState().setActiveId(COMPARE_TOOL_ID);
+  }
+
   useShortcuts(
     createWorkspaceBindings({
       newTab: () => void perform(async () => void (await ops.newTab())),
@@ -207,33 +218,15 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
       saveAs: () => {
         if (focusedDocumentId) void save(focusedDocumentId, { as: true });
       },
-      toggleCompare: () => {
-        if (tab) void perform(() => compare.setEnabled(!compare.enabled).then(() => undefined));
-      },
-      switchCompareView: () => {
-        if (!tab) return;
-        const nextView = compareView === "data" ? "text" : "data";
-        if (!compare.enabled) void perform(() => compare.setEnabled(true).then(() => undefined));
-        setCompareView(nextView);
-      },
-      nextDiff: () => {
-        if (!compare.enabled) return;
-        if (compareView === "text") textDiffNavRef.current?.next();
-        else compare.next();
-      },
-      previousDiff: () => {
-        if (!compare.enabled) return;
-        if (compareView === "text") textDiffNavRef.current?.previous();
-        else compare.previous();
-      },
+      openInCompare,
       focusLeft: () => {
         setFocusedSide("left");
-        compare.handles.left.current?.focus();
+        leftHandle.current?.focus();
       },
       focusRight: () => {
         if (!tab?.right) return;
         setFocusedSide("right");
-        compare.handles.right.current?.focus();
+        rightHandle.current?.focus();
       },
       switchMode: () => {
         if (!tab || !focused) return;
@@ -254,9 +247,7 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
         mode={mode}
         editor={editor}
         recentFiles={recentFiles}
-        decorate={compare.decorate[panelSide]}
-        decorationKey={compare.decorationKey}
-        handleRef={compare.handles[panelSide]}
+        handleRef={panelSide === "left" ? leftHandle : rightHandle}
         onModeChange={(next) => setMode(ref, next)}
         onOpen={() => {
           setFocusedSide(panelSide);
@@ -299,20 +290,11 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
         libraryOpen={libraryOpen}
         onToggleLibrary={() => setLibraryOpen((open) => !open)}
         split={{ checked: tab?.right != null, disabled: !tab, onChange: toggleSplit }}
-        compare={{
-          checked: compare.enabled,
-          disabled: !tab,
-          onChange: (on) => void perform(() => compare.setEnabled(on).then(() => undefined)),
-        }}
+        onOpenInCompare={tab ? openInCompare : undefined}
         shortcutsOpen={shortcutsOpen}
         onToggleShortcuts={() => setShortcutsOpen((open) => !open)}
       />
       {shortcutsOpen ? <ShortcutHelp /> : null}
-      <CompareStatus
-        compare={compare}
-        view={compareView}
-        onViewChange={setCompareView}
-      />
       {notice ? <Notice status="error" message={notice} onDismiss={() => setNotice(null)} /> : null}
       <div className="flex min-h-0 flex-1 gap-5 p-5">
         {libraryOpen ? (
@@ -349,10 +331,8 @@ export function Workspace({ runtime, editor, compareDelayMs }: WorkspaceProps) {
             aria-label={tabItems.find((item) => item.id === tab.id)?.title}
             className="flex min-h-0 min-w-0 flex-1 gap-5"
           >
-            <TextDiffInPlaceOf runtime={runtime} tab={textDiffTab} delayMs={compareDelayMs} navRef={textDiffNavRef}>
               {renderPanel("left", tab.left.documentId, tab.left.mode, tab.id)}
               {tab.right ? renderPanel("right", tab.right.documentId, tab.right.mode, tab.id) : null}
-            </TextDiffInPlaceOf>
           </div>
         ) : (
           <WorkspaceEmpty

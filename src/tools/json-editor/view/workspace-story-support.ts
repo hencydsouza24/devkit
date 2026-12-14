@@ -53,7 +53,6 @@ export interface HarnessProps {
   disk?: Disk;
   recent?: string[];
   setup?: (runtime: WorkspaceRuntime) => Promise<void>;
-  compareDelayMs?: number;
 }
 
 export async function createStoryRuntime({

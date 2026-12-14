@@ -31,7 +31,7 @@ export function createTabsStore(initial?: Layout): TabsStore {
         layout: {
           tabs: [
             ...layout.tabs,
-            { id, left: { documentId, mode }, right: null, compare: false },
+            { id, left: { documentId, mode }, right: null },
           ],
           activeTabId: id,
         },

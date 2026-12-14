@@ -9,7 +9,6 @@ export interface TabLayout {
   id: string;
   left: PanelLayout;
   right: PanelLayout | null;
-  compare: boolean;
 }
 
 export interface Layout {
@@ -45,7 +44,6 @@ function readTab(value: unknown): TabLayout | null {
     id: value.id,
     left,
     right: readPanel(value.right),
-    compare: value.compare === true,
   };
 }
 
@@ -99,7 +97,7 @@ export function parseLayout(
     if (!existingDocumentIds.has(tab.left.documentId)) continue;
     const right =
       tab.right && existingDocumentIds.has(tab.right.documentId) ? tab.right : null;
-    tabs.push({ ...tab, right, compare: right ? tab.compare : false });
+    tabs.push({ ...tab, right });
   }
   return normalizeActive({ tabs, activeTabId: stored.activeTabId });
 }

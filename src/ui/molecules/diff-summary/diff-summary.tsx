@@ -18,12 +18,12 @@ const KINDS = [
 export function DiffSummary({ counts, approximate, position, onPrevious, onNext }: DiffSummaryProps) {
   const total = counts.added + counts.removed + counts.changed;
   return (
-    <div role="group" aria-label="Differences" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+    <div role="group" aria-label="Differences" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
       {total === 0 ? (
         <span className="font-medium text-ink">No differences</span>
       ) : (
         <>
-          <ul className="flex items-center gap-4 font-mono text-xs">
+          <ul className="flex items-center gap-3 font-mono text-xs">
             {KINDS.map(({ key, label, mark, text }) => (
               <li key={key} className={`inline-flex items-center gap-2 ${text}`}>
                 <span aria-hidden className={`size-2.5 rounded-full ${mark}`} />
@@ -42,11 +42,11 @@ export function DiffSummary({ counts, approximate, position, onPrevious, onNext 
         </span>
       ) : null}
       <span className="inline-flex gap-2">
-        <Button variant="secondary" size="sm" disabled={total === 0} onClick={onPrevious}>
-          Previous difference
+        <Button variant="secondary" size="sm" aria-label="Previous difference" disabled={total === 0} onClick={onPrevious}>
+          Previous
         </Button>
-        <Button variant="secondary" size="sm" disabled={total === 0} onClick={onNext}>
-          Next difference
+        <Button variant="secondary" size="sm" aria-label="Next difference" disabled={total === 0} onClick={onNext}>
+          Next
         </Button>
       </span>
     </div>

@@ -5,7 +5,7 @@ import {
   type SaveFormat,
   type SaveStyle,
 } from "@/lib/files/format-policy";
-import { parseJson, stringifyJson } from "@/tools/json-editor/logic/content";
+import { parseJson, stringifyJson } from "@/lib/json/parse";
 import { repairJson } from "@/tools/json-editor/logic/repair";
 import type { DocumentsStore } from "@/tools/json-editor/store/documents-store";
 

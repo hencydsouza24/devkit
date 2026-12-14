@@ -28,6 +28,13 @@ export const Small = meta.story({
   },
 });
 
+export const Pressed = meta.story({
+  args: { variant: "secondary", "aria-pressed": true, children: "Saved" },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("button", { name: "Saved", pressed: true })).toHaveClass("aria-pressed:border-accent");
+  },
+});
+
 export const Disabled = meta.story({
   args: { disabled: true },
   play: async ({ canvas }) => {

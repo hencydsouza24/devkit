@@ -8,19 +8,18 @@ import {
   type TabLayout,
 } from "@/tools/json-editor/store/layout";
 
-function tab(id: string, left: string, right: string | null = null, compare = false): TabLayout {
+function tab(id: string, left: string, right: string | null = null): TabLayout {
   return {
     id,
     left: { documentId: left, mode: "text" },
     right: right ? { documentId: right, mode: "tree" } : null,
-    compare,
   };
 }
 
 describe("layout", () => {
   it("round-trips through serialize and parse", () => {
     const layout: Layout = {
-      tabs: [tab("t1", "d1"), tab("t2", "d2", "d3", true)],
+      tabs: [tab("t1", "d1"), tab("t2", "d2", "d3")],
       activeTabId: "t2",
     };
     const parsed = parseLayout(serializeLayout(layout), new Set(["d1", "d2", "d3"]));
@@ -38,10 +37,10 @@ describe("layout", () => {
     expect(parseLayout(null, new Set())).toEqual({ tabs: [], activeTabId: null });
   });
 
-  it("drops a right panel whose document is gone and turns compare off", () => {
-    const raw = serializeLayout({ tabs: [tab("t1", "d1", "gone", true)], activeTabId: "t1" });
+  it("drops a right panel whose document is gone", () => {
+    const raw = serializeLayout({ tabs: [tab("t1", "d1", "gone")], activeTabId: "t1" });
     const parsed = parseLayout(raw, new Set(["d1"]));
-    expect(parsed.tabs).toEqual([tab("t1", "d1", null, false)]);
+    expect(parsed.tabs).toEqual([tab("t1", "d1", null)]);
   });
 
   it("removes a tab whose left document is gone and repairs the active tab", () => {
@@ -57,9 +56,9 @@ describe("layout", () => {
   it("drops malformed panels and duplicate tab ids", () => {
     const raw = JSON.stringify({
       tabs: [
-        { id: "t1", left: { documentId: "d1", mode: "bogus" }, right: null, compare: false },
+        { id: "t1", left: { documentId: "d1", mode: "bogus" }, right: null },
         { id: "t2", left: { documentId: "d1", mode: "text" }, right: { documentId: 3 } },
-        { id: "t2", left: { documentId: "d1", mode: "tree" }, right: null, compare: false },
+        { id: "t2", left: { documentId: "d1", mode: "tree" }, right: null },
       ],
       activeTabId: "nope",
     });

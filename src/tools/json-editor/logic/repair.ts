@@ -1,5 +1,5 @@
 import { jsonrepair } from "jsonrepair";
-import { parseJson } from "@/tools/json-editor/logic/content";
+import { parseJson } from "@/lib/json/parse";
 
 export type RepairResult =
   | { ok: true; text: string; changed: boolean }

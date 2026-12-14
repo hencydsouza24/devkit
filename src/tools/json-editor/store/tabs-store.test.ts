@@ -14,7 +14,6 @@ describe("tabs store", () => {
     expect(store.getState().layout.tabs[1]).toMatchObject({
       left: { documentId: "d2", mode: "tree" },
       right: null,
-      compare: false,
     });
   });
 

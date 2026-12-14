@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Precision } from "@/lib/text-diff/text-diff";
 import { Button } from "@/ui/atoms/button/button";
 import { SegmentedControl } from "@/ui/molecules/segmented-control/segmented-control";
@@ -20,6 +21,8 @@ export interface TextDiffToolbarProps {
   wrapUnavailable: string | undefined;
   copyDisabled: boolean;
   onCopyPatch(): void;
+  /** Further actions, shown after Copy patch. */
+  children?: ReactNode;
 }
 
 const LAYOUTS = [
@@ -38,6 +41,7 @@ export function TextDiffToolbar({
   wrapUnavailable,
   copyDisabled,
   onCopyPatch,
+  children,
 }: TextDiffToolbarProps) {
   const toggle = (key: "ignoreWhitespace" | "ignoreCase" | "hideUnchanged") => ({
     checked: options[key],
@@ -71,9 +75,12 @@ export function TextDiffToolbar({
         />
         {wrapUnavailable ? <span className="text-xs text-ink-muted">{wrapUnavailable}</span> : null}
       </span>
-      <Button variant="secondary" size="sm" disabled={copyDisabled} onClick={onCopyPatch}>
-        Copy patch
-      </Button>
+      <span className="inline-flex gap-2">
+        <Button variant="secondary" size="sm" disabled={copyDisabled} onClick={onCopyPatch}>
+          Copy patch
+        </Button>
+        {children}
+      </span>
     </div>
   );
 }

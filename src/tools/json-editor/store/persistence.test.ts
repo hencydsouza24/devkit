@@ -40,9 +40,8 @@ describe("startPersistence", () => {
             id: "t1",
             left: { documentId: left.id, mode: "tree" },
             right: { documentId: right.id, mode: "text" },
-            compare: true,
           },
-          { id: "t2", left: { documentId: other.id, mode: "text" }, right: null, compare: false },
+          { id: "t2", left: { documentId: other.id, mode: "text" }, right: null },
         ],
         activeTabId: "t2",
       }),
@@ -54,7 +53,7 @@ describe("startPersistence", () => {
     expect(documentsStore.getState().documents[left.id]?.text).toBe('{"a":1}');
     const layout = tabsStore.getState().layout;
     expect(layout.activeTabId).toBe("t2");
-    expect(layout.tabs[0]).toMatchObject({ compare: true, right: { documentId: right.id } });
+    expect(layout.tabs[0]).toMatchObject({ right: { documentId: right.id } });
     expect(await documents.list()).toHaveLength(3);
   });
 
@@ -70,7 +69,7 @@ describe("startPersistence", () => {
     await workspaceState.set(
       LAYOUT_KEY,
       serializeLayout({
-        tabs: [{ id: "t", left: { documentId: file.id, mode: "text" }, right: null, compare: false }],
+        tabs: [{ id: "t", left: { documentId: file.id, mode: "text" }, right: null }],
         activeTabId: "t",
       }),
     );
@@ -86,7 +85,7 @@ describe("startPersistence", () => {
     await workspaceState.set(
       LAYOUT_KEY,
       serializeLayout({
-        tabs: [{ id: "t", left: { documentId: "deleted", mode: "text" }, right: null, compare: false }],
+        tabs: [{ id: "t", left: { documentId: "deleted", mode: "text" }, right: null }],
         activeTabId: "t",
       }),
     );
@@ -108,7 +107,6 @@ describe("startPersistence", () => {
             id: "t",
             left: { documentId: "deleted", mode: "text" },
             right: { documentId: orphan.id, mode: "text" },
-            compare: false,
           },
         ],
         activeTabId: "t",

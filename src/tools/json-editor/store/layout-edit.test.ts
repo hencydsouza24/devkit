@@ -4,7 +4,6 @@ import {
   isDocumentReferenced,
   panelDocumentId,
   removeRightPanel,
-  setCompare,
   setPanelDocument,
   setPanelMode,
   tabDocumentIds,
@@ -13,12 +12,11 @@ import type { Layout } from "@/tools/json-editor/store/layout";
 
 const layout: Layout = {
   tabs: [
-    { id: "t1", left: { documentId: "a", mode: "text" }, right: null, compare: false },
+    { id: "t1", left: { documentId: "a", mode: "text" }, right: null },
     {
       id: "t2",
       left: { documentId: "b", mode: "tree" },
       right: { documentId: "c", mode: "text" },
-      compare: true,
     },
   ],
   activeTabId: "t1",
@@ -43,12 +41,11 @@ describe("layout edits", () => {
     expect(panelDocumentId(next, { tabId: "t2", side: "left" })).toBe("z");
   });
 
-  it("adds and removes the right panel; removing it turns compare off", () => {
+  it("adds and removes the right panel", () => {
     const added = addRightPanel(layout, "t1", "d");
     expect(added.tabs[0]?.right).toEqual({ documentId: "d", mode: "text" });
     const removed = removeRightPanel(layout, "t2");
     expect(removed.tabs[1]?.right).toBeNull();
-    expect(removed.tabs[1]?.compare).toBe(false);
   });
 
   it("does not replace an existing right panel when adding", () => {
@@ -74,29 +71,5 @@ describe("layout edits", () => {
     expect(isDocumentReferenced(layout, "a", { tabId: "t1" })).toBe(false);
     expect(isDocumentReferenced(layout, "c", { tabId: "t2", side: "right" })).toBe(false);
     expect(isDocumentReferenced(layout, "b", { tabId: "t2", side: "right" })).toBe(true);
-  });
-
-  describe("setCompare", () => {
-    it("turns compare on and puts both panels in tree mode", () => {
-      const next = setCompare(layout, "t2", true);
-      expect(next.tabs[1]).toEqual({
-        id: "t2",
-        left: { documentId: "b", mode: "tree" },
-        right: { documentId: "c", mode: "tree" },
-        compare: true,
-      });
-    });
-
-    it("turns compare off and keeps both panels and their modes", () => {
-      const on = setCompare(layout, "t2", true);
-      const off = setCompare(on, "t2", false);
-      expect(off.tabs[1]).toEqual({ ...on.tabs[1], compare: false });
-      expect(off.tabs[1]?.right).not.toBeNull();
-    });
-
-    it("does nothing without a right panel or for an unknown tab", () => {
-      expect(setCompare(layout, "t1", true)).toBe(layout);
-      expect(setCompare(layout, "nope", true)).toBe(layout);
-    });
   });
 });

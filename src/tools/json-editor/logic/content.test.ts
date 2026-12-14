@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  SIZE_LIMITS,
-  byteLength,
-  checkSize,
-  parseJson,
-  sha256Hex,
-  stringifyJson,
-} from "@/tools/json-editor/logic/content";
+import { SIZE_LIMITS, byteLength, checkSize, sha256Hex } from "@/tools/json-editor/logic/content";
+import { parseJson, stringifyJson } from "@/lib/json/parse";
 
 describe("parseJson and stringifyJson", () => {
   it("round-trips big integers and trailing zeros losslessly", () => {

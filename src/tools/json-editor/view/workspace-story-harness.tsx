@@ -8,12 +8,12 @@ import { createStoryRuntime, type HarnessProps } from "./workspace-story-support
 import { FakeEditor } from "./fake-editor";
 import { Workspace } from "./workspace";
 
-function Loaded({ loading, compareDelayMs }: { loading: Promise<WorkspaceRuntime>; compareDelayMs?: number }) {
+function Loaded({ loading }: { loading: Promise<WorkspaceRuntime> }) {
   const runtime = use(loading);
   const items = useStore(useStatusStore, (state) => state.items);
   return (
     <>
-      <Workspace runtime={runtime} editor={FakeEditor} compareDelayMs={compareDelayMs} />
+      <Workspace runtime={runtime} editor={FakeEditor} />
       <StatusStrip items={items} />
     </>
   );
@@ -25,7 +25,7 @@ export function Harness(props: HarnessProps) {
   return (
     <QueryClientProvider client={client}>
       <Suspense fallback={<p>Loading</p>}>
-        <Loaded loading={loading} compareDelayMs={props.compareDelayMs} />
+        <Loaded loading={loading} />
       </Suspense>
     </QueryClientProvider>
   );

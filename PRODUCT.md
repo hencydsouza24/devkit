@@ -24,7 +24,7 @@ A macOS desktop app, built with Tauri (Rust backend, React/TypeScript UI in a we
 
 ## Capabilities and Constraints
 - Platform: macOS only for now. Windows and Linux are not planned yet.
-- Implemented: JSON editor and comparer (text and tree modes, repair, lossless numbers, data-level compare, Diffchecker-style text diff with merge/undo, SQLite hot-exit library, native file dialogs and drag-drop).
+- Implemented: JSON editor (text and tree modes, repair, lossless numbers, SQLite hot-exit library, native file dialogs and drag-drop) and Compare (live side-by-side or unified diff of text or JSON data, copy changes across, renameable tabs, saved comparisons).
 - Planned: table mode, query/transform, JSON Schema, CSV, parsers, hashers. The full list is open and grows on request.
 - Core tools must work without a network connection and must not send user data off the machine.
 - Distribution (CI, releases, auto-update) uses GitHub Actions and Tauri's built-in updater plugin with its own signing key; there is no Apple Developer account, so builds are unsigned.
