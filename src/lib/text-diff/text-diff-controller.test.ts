@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { collapseUnchanged, diffText, type TextDiffOptions } from "@/lib/text-diff/text-diff";
+import { type TextDiffOptions } from "@/lib/text-diff/text-diff";
 import {
   MAX_COMBINED_LINES,
-  MAX_WRAP_ROWS,
-  applyExpansions,
-  canWrap,
   deriveTextDiffState,
-  planMerge,
   type TextDiffState,
 } from "@/lib/text-diff/text-diff-controller";
 
@@ -57,76 +53,3 @@ describe("deriveTextDiffState", () => {
   });
 });
 
-describe("canWrap", () => {
-  const rows = (count: number) => ({
-    ...diffText("", "", OPTIONS),
-    rows: new Array(count).fill(null),
-  });
-
-  it("allows wrap up to 5,000 rows and no more", () => {
-    expect(canWrap(rows(MAX_WRAP_ROWS) as never)).toBe(true);
-    expect(canWrap(rows(MAX_WRAP_ROWS + 1) as never)).toBe(false);
-  });
-});
-
-describe("planMerge", () => {
-  const left = "one\ntwo\nthree\n";
-  const right = "one\n2\nthree\n";
-
-  it("copies a hunk across using a diff of the current texts", () => {
-    const state = ready(left, right);
-    const plan = planMerge({ state, current: { leftText: left, rightText: right }, hunkId: 0, direction: "toRight" });
-    expect(plan).toEqual({ ok: true, left, right: left });
-  });
-
-  it("refuses when the texts changed since the diff was computed", () => {
-    const state = ready(left, right);
-    const plan = planMerge({
-      state,
-      current: { leftText: left, rightText: `${right}extra\n` },
-      hunkId: 0,
-      direction: "toRight",
-    });
-    expect(plan).toEqual({ ok: false, message: expect.stringContaining("changed") });
-  });
-
-  it("refuses without a ready diff", () => {
-    const plan = planMerge({ state: null, current: { leftText: left, rightText: right }, hunkId: 0, direction: "toLeft" });
-    expect(plan.ok).toBe(false);
-  });
-
-  it("refuses an unknown hunk", () => {
-    const state = ready(left, right);
-    const plan = planMerge({ state, current: { leftText: left, rightText: right }, hunkId: 9, direction: "toLeft" });
-    expect(plan).toEqual({ ok: false, message: expect.stringContaining("no longer") });
-  });
-
-  it("turns the RangeError of a hunk that does not fit into a refusal", () => {
-    const state = ready(left, right);
-    // A hand-made state whose source matches the current texts but whose hunk does not fit them.
-    const forged: TextDiffState = {
-      ...state,
-      result: { ...state.result, hunks: [{ id: 0, leftStart: 50, leftCount: 1, rightStart: 50, rightCount: 1 }] },
-    };
-    const plan = planMerge({ state: forged, current: { leftText: left, rightText: right }, hunkId: 0, direction: "toLeft" });
-    expect(plan).toEqual({ ok: false, message: expect.stringContaining("Could not merge") });
-  });
-});
-
-describe("applyExpansions", () => {
-  const text = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}\n`).join("");
-
-  it("restores the rows of an expanded collapsed row and keeps the others folded", () => {
-    const left = `${text(20)}A\n${text(20)}B\n${text(20)}`;
-    const right = `${text(20)}a\n${text(20)}b\n${text(20)}`;
-    const { rows } = diffText(left, right, OPTIONS);
-    const folded = collapseUnchanged(rows, 3);
-    const collapsed = folded.filter((row) => row.kind === "collapsed");
-    expect(collapsed).toHaveLength(3);
-    const first = collapsed[0];
-    if (first?.kind !== "collapsed") throw new Error("expected a collapsed row");
-    const shown = applyExpansions(folded, rows, new Set([first.firstRowIndex]));
-    expect(shown.filter((row) => row.kind === "collapsed")).toHaveLength(2);
-    expect(shown).toHaveLength(folded.length - 1 + first.count);
-  });
-});

@@ -1,35 +1,25 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStatusStore } from "@/app/shell/status-store";
 import { loadFile, pickFileToOpen } from "@/lib/files/files";
+import { formatSize } from "@/lib/files/format-size";
+import { byteLength } from "@/lib/files/size";
 import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
 import { toUnifiedPatch } from "@/lib/text-diff/text-diff";
-import {
-  canWrap,
-  deriveTextDiffState,
-  hideUnchanged,
-  planMerge,
-  MAX_WRAP_ROWS,
-  type TextDiffState,
-} from "@/lib/text-diff/text-diff-controller";
+import { deriveTextDiffState } from "@/lib/text-diff/text-diff-controller";
 import { useDebouncedValue } from "@/lib/use-debounced-value";
-import {
-  useDiffCheckerStore,
-  type DiffSide,
-  type DiffViewMode,
-} from "@/tools/diff-checker/store/diff-checker-store";
-import { DiffEditPane, lineCount } from "@/tools/diff-checker/view/diff-edit-pane";
+import { useDiffCheckerStore, type DiffSide } from "@/tools/diff-checker/store/diff-checker-store";
 import { Button } from "@/ui/atoms/button/button";
-import { Notice } from "@/ui/molecules/notice/notice";
-import { SegmentedControl } from "@/ui/molecules/segmented-control/segmented-control";
 import { StatusBadge, type Status } from "@/ui/atoms/status-badge/status-badge";
-import { TextDiffToolbar } from "@/ui/organisms/text-diff-view/text-diff-toolbar";
-import { TextDiffView } from "@/ui/organisms/text-diff-view/text-diff-view";
+import { DiffSummary } from "@/ui/molecules/diff-summary/diff-summary";
+import { Notice } from "@/ui/molecules/notice/notice";
+import { MergeView, type MergeViewHandle } from "@/ui/organisms/merge-view/merge-view";
+import { TextDiffToolbar } from "@/ui/organisms/merge-view/text-diff-toolbar";
 
 export interface DiffCheckerWorkspaceProps {
   /** Override file picker for stories/tests. */
   onPickFile?: (side: DiffSide) => Promise<{ label: string; text: string } | null>;
-  /** Debounce delay in ms before recomputing diff. */
+  /** Debounce delay in ms before the counts are recomputed. */
   delayMs?: number;
 }
 
@@ -38,14 +28,13 @@ interface Message {
   text: string;
 }
 
-const VIEW_MODES: { value: DiffViewMode; label: string }[] = [
-  { value: "edit", label: "Edit" },
-  { value: "diff", label: "Diff" },
-];
-
+const SIDES = ["left", "right"] as const;
 const ALL_FILES_FILTER = [{ name: "All files", extensions: ["*"] }];
 const RECOMPUTE_DELAY_MS = 180;
-const NO_EXPANSION: ReadonlySet<number> = new Set();
+
+function lineCount(text: string): number {
+  return text === "" ? 0 : text.split(/\r\n|\n|\r/).length;
+}
 
 function baseName(path: string): string {
   const parts = path.split(/[/\\]/);
@@ -64,65 +53,27 @@ export function DiffCheckerWorkspace({
   const rightText = useDiffCheckerStore((s) => s.rightText);
   const leftLabel = useDiffCheckerStore((s) => s.leftLabel);
   const rightLabel = useDiffCheckerStore((s) => s.rightLabel);
-  const viewMode = useDiffCheckerStore((s) => s.viewMode);
   const options = useDiffCheckerStore((s) => s.options);
-  const undoStack = useDiffCheckerStore((s) => s.undoStack);
-
   const setSideText = useDiffCheckerStore((s) => s.setSideText);
   const setSideFile = useDiffCheckerStore((s) => s.setSideFile);
-  const setViewMode = useDiffCheckerStore((s) => s.setViewMode);
   const updateOptions = useDiffCheckerStore((s) => s.updateOptions);
   const swap = useDiffCheckerStore((s) => s.swap);
   const clear = useDiffCheckerStore((s) => s.clear);
-  const applyMerge = useDiffCheckerStore((s) => s.applyMerge);
-  const undoMergeStore = useDiffCheckerStore((s) => s.undoMerge);
 
   const [message, setMessage] = useState<Message | null>(null);
-  const [cursor, setCursor] = useState<{
-    state: TextDiffState;
-    active: number | null;
-    expanded: ReadonlySet<number>;
-  } | null>(null);
+  const [position, setPosition] = useState<{ index: number; total: number } | null>(null);
+  const view = useRef<MergeViewHandle>(null);
 
   const texts = useMemo(() => ({ leftText, rightText }), [leftText, rightText]);
-  const debounced = useDebouncedValue(texts, delayMs, viewMode);
+  const debounced = useDebouncedValue(texts, delayMs, "diff-checker");
   const settled = debounced.value;
-
   const { ignoreWhitespace, ignoreCase, precision } = options;
   const state = useMemo(
-    () =>
-      deriveTextDiffState({
-        ...settled,
-        options: { ignoreWhitespace, ignoreCase, precision },
-      }),
+    () => deriveTextDiffState({ ...settled, options: { ignoreWhitespace, ignoreCase, precision } }),
     [settled, ignoreWhitespace, ignoreCase, precision],
   );
-
-  const ownCursor =
-    cursor && cursor.state === state
-      ? cursor
-      : { state, active: null as number | null, expanded: NO_EXPANSION };
   const result = state.status === "ready" ? state.result : null;
-  const rows = useMemo(
-    () => (result ? hideUnchanged(result.rows, options.hideUnchanged, ownCursor.expanded) : []),
-    [result, options.hideUnchanged, ownCursor.expanded],
-  );
-  const totalHunks = result?.hunks.length ?? 0;
-  const wrapAllowed = result !== null && canWrap(result);
-  const wrapUnavailable =
-    result && !wrapAllowed
-      ? `Wrap needs ${MAX_WRAP_ROWS.toLocaleString("en-US")} rows or fewer`
-      : undefined;
-
-  function stepHunk(delta: 1 | -1) {
-    if (totalHunks === 0) return;
-    const from = ownCursor.active ?? (delta === 1 ? -1 : 0);
-    setCursor({ ...ownCursor, active: (from + delta + totalHunks) % totalHunks });
-  }
-
-  function expandCollapsed(firstRowIndex: number) {
-    setCursor({ ...ownCursor, expanded: new Set(ownCursor.expanded).add(firstRowIndex) });
-  }
+  const empty = leftText === "" && rightText === "";
 
   useEffect(() => {
     const items = [];
@@ -130,12 +81,11 @@ export function DiffCheckerWorkspace({
       items.push({ id: "diff-status", label: "Too large to diff", status: "error" as const });
     } else if (debounced.pending) {
       items.push({ id: "diff-status", label: "Comparing…", status: "pending" as const });
-    } else if (result) {
+    } else if (result && !empty) {
       const { added, removed, changed } = result.counts;
-      const total = added + removed + changed;
       items.push({
         id: "diff-status",
-        label: total === 0 ? "Identical" : `+${added}  -${removed}  ~${changed}`,
+        label: added + removed + changed === 0 ? "Identical" : `+${added}  -${removed}  ~${changed}`,
         status: "valid" as const,
       });
     }
@@ -145,28 +95,11 @@ export function DiffCheckerWorkspace({
       status: "valid" as const,
     });
     useStatusStore.getState().setItems(items);
-  }, [state.status, debounced.pending, result, leftText, rightText]);
+  }, [state.status, debounced.pending, result, leftText, rightText, empty]);
 
   useShortcuts([
-    {
-      combo: "Mod+Enter",
-      description: "Toggle Edit / Diff view",
-      run: () => setViewMode(viewMode === "edit" ? "diff" : "edit"),
-    },
-    {
-      combo: "Alt+ArrowDown",
-      description: "Next difference",
-      run: () => {
-        if (viewMode === "diff") stepHunk(1);
-      },
-    },
-    {
-      combo: "Alt+ArrowUp",
-      description: "Previous difference",
-      run: () => {
-        if (viewMode === "diff") stepHunk(-1);
-      },
-    },
+    { combo: "Alt+ArrowDown", description: "Next difference", run: () => view.current?.next() },
+    { combo: "Alt+ArrowUp", description: "Previous difference", run: () => view.current?.previous() },
   ]);
 
   async function openSideFile(side: DiffSide) {
@@ -190,34 +123,9 @@ export function DiffCheckerWorkspace({
     }
   }
 
-  function handleMerge(hunkId: number, direction: "toLeft" | "toRight") {
-    const plan = planMerge({
-      state,
-      current: { leftText, rightText },
-      hunkId,
-      direction,
-    });
-    if (!plan.ok) {
-      setMessage({ status: "error", text: plan.message });
-      return;
-    }
-    const side: DiffSide = direction === "toRight" ? "right" : "left";
-    applyMerge(side, side === "right" ? plan.right : plan.left);
-    setMessage(null);
-  }
-
-  function handleUndoMerge() {
-    const outcome = undoMergeStore();
-    if (!outcome.ok) setMessage({ status: "error", text: outcome.message });
-    else setMessage(null);
-  }
-
   async function copyPatch() {
     try {
-      const patch = toUnifiedPatch(leftText, rightText, {
-        left: leftLabel,
-        right: rightLabel,
-      });
+      const patch = toUnifiedPatch(leftText, rightText, { left: leftLabel, right: rightLabel });
       await navigator.clipboard.writeText(patch);
       setMessage({ status: "valid", text: "Patch copied to clipboard" });
     } catch (error) {
@@ -225,132 +133,79 @@ export function DiffCheckerWorkspace({
     }
   }
 
-  const latestUndo = undoStack[0];
-  const canSwapOrClear = leftText !== "" || rightText !== "";
-
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-5">
+      <TextDiffToolbar
+        options={options}
+        onChange={updateOptions}
+        wrapUnavailable={undefined}
+        copyDisabled={!result || empty}
+        onCopyPatch={() => void copyPatch()}
+      />
       <div className="flex flex-wrap items-center gap-3">
-        <SegmentedControl
-          ariaLabel="Diff checker mode"
-          value={viewMode}
-          options={VIEW_MODES}
-          onChange={setViewMode}
-        />
-        {viewMode === "edit" ? (
-          <Button size="sm" onClick={() => setViewMode("diff")}>
-            Find difference
-          </Button>
-        ) : null}
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!canSwapOrClear}
-          onClick={() => {
-            swap();
-            setMessage(null);
-          }}
-        >
+        <Button variant="secondary" size="sm" disabled={empty} onClick={swap}>
           Swap sides
         </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!canSwapOrClear}
-          onClick={() => {
-            clear();
-            setMessage(null);
-          }}
-        >
+        <Button variant="secondary" size="sm" disabled={empty} onClick={() => clear()}>
           Clear all
         </Button>
-
-        {viewMode === "diff" && result ? (
-          <div className="ml-auto flex flex-wrap items-center gap-3">
-            <span className="font-mono text-xs text-ink-muted">
-              {totalHunks === 0
-                ? "No differences"
-                : `${ownCursor.active !== null ? `${ownCursor.active + 1} / ` : ""}${totalHunks} ${totalHunks === 1 ? "change" : "changes"}`}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={totalHunks === 0}
-              onClick={() => stepHunk(-1)}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={totalHunks === 0}
-              onClick={() => stepHunk(1)}
-            >
-              Next
-            </Button>
+        {result && !empty ? (
+          <div className="ml-auto">
+            <DiffSummary
+              counts={result.counts}
+              approximate={result.lineDiffApproximate}
+              position={position}
+              onPrevious={() => view.current?.previous()}
+              onNext={() => view.current?.next()}
+            />
           </div>
         ) : null}
       </div>
 
-      {viewMode === "diff" ? (
-        <TextDiffToolbar
-          options={options}
-          onChange={updateOptions}
-          wrapUnavailable={wrapUnavailable}
-          copyDisabled={!result}
-          onCopyPatch={() => void copyPatch()}
-        />
-      ) : null}
-
-      {latestUndo && viewMode === "diff" ? (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-control border border-rule bg-panel px-3 py-2 text-xs text-ink"
-        >
-          <span>
-            Merged change into {latestUndo.side === "left" ? leftLabel : rightLabel} ({undoStack.length} in undo history)
-          </span>
-          <Button variant="secondary" size="sm" onClick={handleUndoMerge}>
-            Undo merge
-          </Button>
-        </div>
-      ) : null}
-
       {message ? (
         <Notice status={message.status} message={message.text} onDismiss={() => setMessage(null)} />
       ) : null}
-
-      {viewMode === "edit" ? (
-        <div className="flex min-h-0 flex-1 gap-5">
-          {(["left", "right"] as const).map((side) => (
-            <DiffEditPane
-              key={side}
-              label={side === "left" ? leftLabel : rightLabel}
-              text={side === "left" ? leftText : rightText}
-              onChange={(text) => setSideText(side, text)}
-              onOpenFile={() => void openSideFile(side)}
-              onClear={() => clear(side)}
-            />
-          ))}
-        </div>
-      ) : state.status === "unavailable" ? (
-        <div role="alert" className="rounded-panel border border-rule bg-panel p-4">
+      {state.status === "unavailable" ? (
+        <div role="alert">
           <StatusBadge status="error" label={state.reason} />
         </div>
-      ) : (
-        <TextDiffView
-          rows={rows}
-          layout={options.layout}
-          wrap={options.wrap && wrapAllowed}
-          activeHunkId={ownCursor.active}
-          mergeDisabledReason={
-            debounced.pending ? "Comparing: merging is available once the diff is up to date" : undefined
-          }
-          onMerge={handleMerge}
-          onExpandCollapsed={expandCollapsed}
-          ariaLabel="Text differences"
-        />
-      )}
+      ) : null}
+
+      <div className="flex gap-10">
+        {SIDES.map((side) => {
+          const label = side === "left" ? leftLabel : rightLabel;
+          const text = side === "left" ? leftText : rightText;
+          return (
+            <div key={side} className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="truncate text-sm font-bold text-ink">{label}</span>
+              <span className="whitespace-nowrap text-xs text-ink-muted">
+                {lineCount(text)} lines · {formatSize(byteLength(text))}
+              </span>
+              <span className="ml-auto flex gap-2">
+                <Button variant="secondary" size="sm" aria-label={`Open file into ${label}`} onClick={() => void openSideFile(side)}>
+                  Open file…
+                </Button>
+                <Button variant="ghost" size="sm" aria-label={`Clear ${label}`} disabled={text === ""} onClick={() => clear(side)}>
+                  Clear
+                </Button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <MergeView
+        ref={view}
+        historyKey="diff-checker"
+        left={leftText}
+        right={rightText}
+        onLeftChange={(text) => setSideText("left", text)}
+        onRightChange={(text) => setSideText("right", text)}
+        leftLabel={leftLabel}
+        rightLabel={rightLabel}
+        options={options}
+        onPosition={setPosition}
+      />
     </div>
   );
 }

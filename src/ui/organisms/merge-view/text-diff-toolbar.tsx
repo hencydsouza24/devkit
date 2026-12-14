@@ -2,7 +2,7 @@ import type { Precision } from "@/lib/text-diff/text-diff";
 import { Button } from "@/ui/atoms/button/button";
 import { SegmentedControl } from "@/ui/molecules/segmented-control/segmented-control";
 import { LabeledSwitch } from "@/ui/molecules/labeled-switch/labeled-switch";
-import type { DiffLayout } from "@/ui/organisms/text-diff-view/diff-lines";
+export type DiffLayout = "split" | "unified";
 
 export interface TextDiffToolbarOptions {
   layout: DiffLayout;

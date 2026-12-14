@@ -1,14 +1,13 @@
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { WorkspaceRuntime } from "@/tools/json-editor/runtime";
 import type { TextDiffTab } from "@/tools/json-editor/view/use-compare-view";
 import { toUnifiedPatch } from "@/lib/text-diff/text-diff";
 import { Notice } from "@/ui/molecules/notice/notice";
-import { MAX_WRAP_ROWS } from "@/lib/text-diff/text-diff-controller";
-import { TextDiffToolbar } from "@/ui/organisms/text-diff-view/text-diff-toolbar";
-import { MergeUndoNotice, TextDiffStatus } from "@/tools/json-editor/view/text-diff-status";
+import { TextDiffToolbar } from "@/ui/organisms/merge-view/text-diff-toolbar";
+import { TextDiffStatus } from "@/tools/json-editor/view/text-diff-status";
 import { useTextDiff } from "@/tools/json-editor/view/use-text-diff";
 import type { Status } from "@/ui/atoms/status-badge/status-badge";
-import { TextDiffView } from "@/ui/organisms/text-diff-view/text-diff-view";
+import { MergeView, type MergeViewHandle } from "@/ui/organisms/merge-view/merge-view";
 
 export interface DiffStepHandle {
   next(): void;
@@ -28,39 +27,29 @@ interface Message {
   text: string;
 }
 
-const PENDING_REASON = "Comparing: merging is available once the diff is up to date";
-
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The text compare view: one full-width diff of both documents, in place of the two editors. */
+/** The text compare view: both documents side by side, editable, in place of the two editors. */
 export function TextDiffPanel({ runtime, tab, delayMs, navRef }: TextDiffPanelProps) {
   const diff = useTextDiff(runtime, tab, delayMs);
   const [message, setMessage] = useState<Message | null>(null);
-  const { options, state, pending } = diff;
+  const { options, state } = diff;
+  const view = useRef<MergeViewHandle>(null);
+  const ready = state.status === "ready";
 
   useEffect(() => {
     if (!navRef) return;
-    navRef.current = { next: diff.next, previous: diff.previous };
+    navRef.current = { next: () => view.current?.next(), previous: () => view.current?.previous() };
     return () => {
       navRef.current = null;
     };
-  }, [navRef, diff.next, diff.previous]);
-  const ready = state.status === "ready" ? state : null;
-  const wrapUnavailable =
-    ready && !diff.wrapAllowed
-      ? `Wrap needs ${MAX_WRAP_ROWS.toLocaleString("en-US")} rows or fewer`
-      : undefined;
+  }, [navRef]);
 
-  async function merge(hunkId: number, direction: "toLeft" | "toRight") {
-    const failure = await diff.merge(hunkId, direction);
-    setMessage(failure ? { status: "error", text: failure } : null);
-  }
-
-  async function undoMerge() {
-    const failure = await diff.undoMerge();
-    setMessage(failure ? { status: "error", text: failure } : null);
+  async function write(side: "left" | "right", text: string) {
+    const failure = await diff.write(side, text);
+    if (failure) setMessage({ status: "error", text: failure });
   }
 
   async function copyPatch() {
@@ -84,23 +73,29 @@ export function TextDiffPanel({ runtime, tab, delayMs, navRef }: TextDiffPanelPr
       <TextDiffToolbar
         options={options}
         onChange={runtime.compareOptions.getState().update}
-        wrapUnavailable={wrapUnavailable}
+        wrapUnavailable={undefined}
         copyDisabled={!ready}
         onCopyPatch={() => void copyPatch()}
       />
-      <TextDiffStatus diff={diff} />
-      <MergeUndoNotice side={diff.undoSide} count={diff.undoCount} onUndo={() => void undoMerge()} />
+      <TextDiffStatus
+        diff={diff}
+        position={diff.position}
+        onPrevious={() => view.current?.previous()}
+        onNext={() => view.current?.next()}
+      />
       {message ? <Notice status={message.status} message={message.text} onDismiss={() => setMessage(null)} /> : null}
       {ready ? (
-        <TextDiffView
-          rows={diff.rows}
-          layout={options.layout}
-          wrap={options.wrap && diff.wrapAllowed}
-          activeHunkId={diff.activeHunkId}
-          mergeDisabledReason={pending ? PENDING_REASON : undefined}
-          onMerge={(hunkId, direction) => void merge(hunkId, direction)}
-          onExpandCollapsed={diff.expand}
-          ariaLabel="Text differences"
+        <MergeView
+          ref={view}
+          historyKey={tab.id}
+          left={diff.leftText}
+          right={diff.rightText}
+          onLeftChange={(text) => void write("left", text)}
+          onRightChange={(text) => void write("right", text)}
+          leftLabel="Left"
+          rightLabel="Right"
+          options={options}
+          onPosition={diff.setPosition}
         />
       ) : null}
     </div>

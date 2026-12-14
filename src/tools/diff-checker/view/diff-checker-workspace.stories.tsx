@@ -21,26 +21,20 @@ const meta = preview.meta({
       rightText: "",
       leftLabel: "Original",
       rightLabel: "Modified",
-      viewMode: "edit",
       options: DEFAULT_DIFF_OPTIONS,
-      undoStack: [],
     });
   },
 });
 
-export const EditAndCompare = meta.story({
+export const ComparesWhileYouType = meta.story({
   play: async ({ canvas, userEvent }) => {
-    const left = canvas.getByRole("textbox", { name: "Original text" });
-    const right = canvas.getByRole("textbox", { name: "Modified text" });
-
-    await userEvent.click(left);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Original text" }));
     await userEvent.paste("hello\nworld");
-    await userEvent.click(right);
+    await userEvent.click(canvas.getByRole("textbox", { name: "Modified text" }));
     await userEvent.paste("hello\ndevkit");
-
-    await userEvent.click(canvas.getByRole("button", { name: "Find difference" }));
-    await expect(await canvas.findByRole("region", { name: "Text differences" })).toBeVisible();
-    await expect(canvas.getByText("1 change")).toBeVisible();
+    await expect(await canvas.findByText("1 changed")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Copy change to right" }));
+    await expect(await canvas.findByText("No differences")).toBeVisible();
   },
 });
 
@@ -51,18 +45,16 @@ export const SwapAndClear = meta.story({
       rightText: "beta",
       leftLabel: "a.txt",
       rightLabel: "b.txt",
-      viewMode: "edit",
       options: DEFAULT_DIFF_OPTIONS,
-      undoStack: [],
     });
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Swap sides" }));
-    await expect(canvas.getByRole("textbox", { name: "b.txt text" })).toHaveValue("beta");
-    await expect(canvas.getByRole("textbox", { name: "a.txt text" })).toHaveValue("alpha");
+    await expect(canvas.getByRole("textbox", { name: "b.txt text" })).toHaveTextContent("beta");
+    await expect(canvas.getByRole("textbox", { name: "a.txt text" })).toHaveTextContent("alpha");
 
     await userEvent.click(canvas.getByRole("button", { name: "Clear all" }));
-    await expect(canvas.getByRole("textbox", { name: "Original text" })).toHaveValue("");
-    await expect(canvas.getByRole("textbox", { name: "Modified text" })).toHaveValue("");
+    await expect(canvas.getByRole("textbox", { name: "Original text" })).toHaveTextContent(/^Paste or type/);
+    await expect(canvas.getByRole("textbox", { name: "Modified text" })).toHaveTextContent(/^Paste or type/);
   },
 });

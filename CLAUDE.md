@@ -46,7 +46,7 @@ docs/superpowers/    specs and plans
 
 ## Decisions & adapters
 
-- **One-file engine boundary**: `src/tools/json-editor/editor/json-editor.tsx` is the only file that imports `vanilla-jsoneditor`, and `src/tools/json-editor/logic/text-diff-lines.ts` / `text-diff-inline.ts` wrap `diff` (jsdiff) behind `text-diff.ts` so engines can be swapped without touching tool UI.
+- **One-file engine boundary**: `src/tools/json-editor/editor/json-editor.tsx` is the only file that imports `vanilla-jsoneditor`, `src/ui/organisms/merge-view/merge-view.tsx` is the only file that imports `@codemirror/merge`, and `src/lib/text-diff/` wraps `diff` (jsdiff), so engines can be swapped without touching tool UI.
 - **Storage**: Drizzle runs in the frontend over `tauri-plugin-sql` (`sqlite:devkit.db`) using the `sqlite-proxy` driver; `src/lib/storage/test-db.ts` provides an in-memory `node:sqlite` executor for unit tests.
 
 ## Rules for React code

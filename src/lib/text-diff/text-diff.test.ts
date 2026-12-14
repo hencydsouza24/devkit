@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  collapseUnchanged,
   diffText,
-  mergeHunk,
   toUnifiedPatch,
-  type DiffRow,
-  type TextDiffOptions,
+    type TextDiffOptions,
 } from "./text-diff";
 
 const PLAIN: TextDiffOptions = { ignoreWhitespace: false, ignoreCase: false, precision: "word" };
@@ -16,24 +13,6 @@ function opts(overrides: Partial<TextDiffOptions> = {}): TextDiffOptions {
 
 function numbered(count: number, prefix = "line"): string[] {
   return Array.from({ length: count }, (_, i) => `${prefix} ${i + 1}`);
-}
-
-function equalRows(count: number): DiffRow[] {
-  return Array.from({ length: count }, (_, i) => ({
-    kind: "equal" as const,
-    left: { line: i + 1, chunks: [{ value: `l${i}`, type: "equal" as const }] },
-    right: { line: i + 1, chunks: [{ value: `l${i}`, type: "equal" as const }] },
-    hunkId: null,
-  }));
-}
-
-function changeRow(): DiffRow {
-  return {
-    kind: "modify",
-    left: { line: 1, chunks: [{ value: "a", type: "remove" }] },
-    right: { line: 1, chunks: [{ value: "b", type: "insert" }] },
-    hunkId: 0,
-  };
 }
 
 describe("diffText: identical and basic edits", () => {
@@ -343,128 +322,6 @@ describe("diffText: limits", () => {
   }, 30_000);
 });
 
-describe("mergeHunk", () => {
-  const left = "a\nb\nc\nd\ne";
-  const right = "a\nB\nc\nd\nE";
-
-  it("toRight on the only hunk leaves a document with zero hunks", () => {
-    const result = diffText("a\nb\nc", "a\nX\nc", PLAIN);
-    const merged = mergeHunk("a\nb\nc", "a\nX\nc", result.hunks[0], "toRight");
-    expect(merged.left).toBe("a\nb\nc");
-    expect(merged.right).toBe("a\nb\nc");
-    expect(diffText(merged.left, merged.right, PLAIN).hunks).toEqual([]);
-  });
-
-  it("toRight on one of two hunks leaves exactly the other hunk", () => {
-    const { hunks } = diffText(left, right, PLAIN);
-    const merged = mergeHunk(left, right, hunks[0], "toRight");
-    expect(merged.left).toBe(left);
-    expect(merged.right).toBe("a\nb\nc\nd\nE");
-    const after = diffText(merged.left, merged.right, PLAIN);
-    expect(after.hunks).toEqual([
-      { id: 0, leftStart: 4, leftCount: 1, rightStart: 4, rightCount: 1 },
-    ]);
-  });
-
-  it("toLeft is the mirror of toRight", () => {
-    const { hunks } = diffText(left, right, PLAIN);
-    const merged = mergeHunk(left, right, hunks[1], "toLeft");
-    expect(merged.right).toBe(right);
-    expect(merged.left).toBe("a\nb\nc\nd\nE");
-    const after = diffText(merged.left, merged.right, PLAIN);
-    expect(after.hunks).toEqual([
-      { id: 0, leftStart: 1, leftCount: 1, rightStart: 1, rightCount: 1 },
-    ]);
-    const single = mergeHunk("a\nb", "a\nX", diffText("a\nb", "a\nX", PLAIN).hunks[0], "toLeft");
-    expect(single).toEqual({ left: "a\nX", right: "a\nX" });
-  });
-
-  it("merging an insert-only hunk toLeft inserts the lines on the left", () => {
-    const l = "a\nb";
-    const r = "a\nNEW1\nNEW2\nb";
-    const { hunks } = diffText(l, r, PLAIN);
-    expect(mergeHunk(l, r, hunks[0], "toLeft")).toEqual({ left: r, right: r });
-  });
-
-  it("merging an insert-only hunk toRight removes the lines on the right", () => {
-    const l = "a\nb";
-    const r = "a\nNEW\nb";
-    const { hunks } = diffText(l, r, PLAIN);
-    expect(mergeHunk(l, r, hunks[0], "toRight")).toEqual({ left: l, right: l });
-  });
-
-  it("merging a remove-only hunk toRight inserts the lines on the right", () => {
-    const l = "a\nGONE\nb";
-    const r = "a\nb";
-    const { hunks } = diffText(l, r, PLAIN);
-    expect(mergeHunk(l, r, hunks[0], "toRight")).toEqual({ left: l, right: l });
-  });
-
-  it("merging an unequal-size hunk copies every line of the hunk", () => {
-    const l = "a\nx1\nx2\nx3\nz";
-    const r = "a\ny1\nz";
-    const { hunks } = diffText(l, r, PLAIN);
-    expect(mergeHunk(l, r, hunks[0], "toRight").right).toBe(l);
-    expect(mergeHunk(l, r, hunks[0], "toLeft").left).toBe(r);
-  });
-
-  it("writes the destination's CRLF style when merging into a CRLF document", () => {
-    const l = "a\nb\nc\n";
-    const r = "a\r\nX\r\nc\r\n";
-    const { hunks } = diffText(l, r, PLAIN);
-    const merged = mergeHunk(l, r, hunks[0], "toRight");
-    expect(merged.right).toBe("a\r\nb\r\nc\r\n");
-    expect(merged.left).toBe(l);
-    expect(diffText(merged.left, merged.right, PLAIN).hunks).toEqual([]);
-  });
-
-  it("writes the destination's LF style when the source is CRLF", () => {
-    const l = "a\r\nb\r\nc\r\n";
-    const r = "a\nX\nc\n";
-    const { hunks } = diffText(l, r, PLAIN);
-    const merged = mergeHunk(l, r, hunks[0], "toRight");
-    expect(merged.right).toBe("a\nb\nc\n");
-    expect(merged.left).toBe(l);
-  });
-
-  it("lines written into the destination take its majority ending; untouched lines keep their own", () => {
-    const l = "a\nb\nc\nd";
-    const majorityCrlf = "a\r\nX\r\nc\nd";
-    const merged = mergeHunk(l, majorityCrlf, diffText(l, majorityCrlf, PLAIN).hunks[0], "toRight");
-    expect(merged.right).toBe("a\r\nb\r\nc\nd");
-    const tie = "a\r\nX\nc\nd";
-    const tied = mergeHunk(l, tie, diffText(l, tie, PLAIN).hunks[0], "toRight");
-    expect(tied.right).toBe("a\r\nb\nc\nd");
-  });
-
-  it("a single-line destination uses LF", () => {
-    const merged = mergeHunk("x\r\ny", "z", diffText("x\r\ny", "z", PLAIN).hunks[0], "toRight");
-    expect(merged.right).toBe("x\ny");
-  });
-
-  it("merging a final-newline-only difference makes the documents equal", () => {
-    const l = "a\nb\n";
-    const r = "a\nb";
-    const { hunks } = diffText(l, r, PLAIN);
-    expect(mergeHunk(l, r, hunks[0], "toRight")).toEqual({ left: l, right: l });
-    expect(mergeHunk(l, r, hunks[0], "toLeft")).toEqual({ left: r, right: r });
-  });
-
-  it("merging a change at the tail of a document keeps the final newline state of the source", () => {
-    const l = "a\nb\n";
-    const r = "a\n";
-    const { hunks } = diffText(l, r, PLAIN);
-    expect(mergeHunk(l, r, hunks[0], "toRight").right).toBe(l);
-    expect(mergeHunk(l, r, hunks[0], "toLeft").left).toBe(r);
-  });
-
-  it("merging into an empty destination works", () => {
-    const { hunks } = diffText("", "x\ny", PLAIN);
-    expect(mergeHunk("", "x\ny", hunks[0], "toLeft")).toEqual({ left: "x\ny", right: "x\ny" });
-    expect(mergeHunk("", "x\ny", hunks[0], "toRight")).toEqual({ left: "", right: "" });
-  });
-});
-
 describe("toUnifiedPatch", () => {
   it("starts with --- and +++ headers and has @@ hunk headers", () => {
     const patch = toUnifiedPatch("a\nb\nc\n", "a\nX\nc\n");
@@ -499,57 +356,3 @@ describe("toUnifiedPatch", () => {
   });
 });
 
-describe("collapseUnchanged", () => {
-  it("returns an empty list for no rows", () => {
-    expect(collapseUnchanged([], 3)).toEqual([]);
-  });
-
-  it("keeps 3 context rows around a change and collapses the longer equal runs", () => {
-    const rows = [...equalRows(100), changeRow(), ...equalRows(100)];
-    const result = collapseUnchanged(rows, 3);
-    expect(result).toHaveLength(1 + 3 + 1 + 3 + 1);
-    expect(result[0]).toEqual({ kind: "collapsed", count: 97, firstRowIndex: 0 });
-    expect(result.slice(1, 4)).toEqual(rows.slice(97, 100));
-    expect(result[4]).toBe(rows[100]);
-    expect(result.slice(5, 8)).toEqual(rows.slice(101, 104));
-    expect(result[8]).toEqual({ kind: "collapsed", count: 97, firstRowIndex: 104 });
-  });
-
-  it("collapses the middle run between two changes and reports where it starts", () => {
-    const rows = [changeRow(), ...equalRows(100), changeRow()];
-    const result = collapseUnchanged(rows, 3);
-    expect(result).toHaveLength(1 + 3 + 1 + 3 + 1);
-    expect(result[4]).toEqual({ kind: "collapsed", count: 94, firstRowIndex: 4 });
-  });
-
-  it("leaves short equal runs alone", () => {
-    const rows = [changeRow(), ...equalRows(6), changeRow(), ...equalRows(2)];
-    expect(collapseUnchanged(rows, 3)).toEqual(rows);
-  });
-
-  it("collapses a middle run only when it is longer than twice the context", () => {
-    const seven = [changeRow(), ...equalRows(7), changeRow()];
-    expect(collapseUnchanged(seven, 3)).toHaveLength(1 + 3 + 1 + 3 + 1);
-    const six = [changeRow(), ...equalRows(6), changeRow()];
-    expect(collapseUnchanged(six, 3)).toEqual(six);
-  });
-
-  it("returns all rows when the document is equal and shorter than 2*context+1", () => {
-    const rows = equalRows(6);
-    expect(collapseUnchanged(rows, 3)).toEqual(rows);
-  });
-
-  it("returns a single collapsed row when the whole document is equal and long", () => {
-    const result = collapseUnchanged(equalRows(50), 3);
-    expect(result).toEqual([{ kind: "collapsed", count: 50, firstRowIndex: 0 }]);
-  });
-
-  it("context 0 collapses every equal run completely", () => {
-    const rows = [equalRows(2), [changeRow()], equalRows(2)].flat();
-    expect(collapseUnchanged(rows, 0)).toEqual([
-      { kind: "collapsed", count: 2, firstRowIndex: 0 },
-      rows[2],
-      { kind: "collapsed", count: 2, firstRowIndex: 3 },
-    ]);
-  });
-});

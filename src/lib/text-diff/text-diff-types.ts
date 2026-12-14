@@ -34,5 +34,3 @@ export interface TextDiffResult {
   /** The changed span was too different to diff line by line; it is one removal plus one insertion. */
   lineDiffApproximate: boolean;
 }
-
-export type CollapsedRow = { kind: "collapsed"; count: number; firstRowIndex: number };

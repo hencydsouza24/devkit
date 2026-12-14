@@ -3,11 +3,9 @@ import { parseDoc } from "./text-diff-doc";
 import { lineOps, lineTokens } from "./text-diff-lines";
 import type { Chunk, DiffRow, Hunk, TextDiffOptions, TextDiffResult } from "./text-diff-types";
 
-export { collapseUnchanged, mergeHunk } from "./text-diff-merge";
 export { toUnifiedPatch } from "./text-diff-patch";
 export type {
   Chunk,
-  CollapsedRow,
   DiffRow,
   Hunk,
   Precision,
@@ -33,7 +31,7 @@ function wholeLine(value: string, type: Chunk["type"]): Chunk[] {
  * (jsdiff reports the new side's text for both). Falls back to whole-line chunks if the
  * chunks do not reassemble into the original lines.
  */
-function inlineChunks(
+export function inlineChunks(
   left: string,
   right: string,
   options: TextDiffOptions,

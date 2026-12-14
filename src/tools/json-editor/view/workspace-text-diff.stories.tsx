@@ -27,8 +27,8 @@ export const TextViewDiffsBothPanelsEvenForInvalidJson = meta.story({
     // The diff replaces the two editors.
     await expect(canvas.queryByRole("textbox", { name: LEFT })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("textbox", { name: RIGHT })).not.toBeInTheDocument();
-    await expect(view).toHaveTextContent(/-\s*\{"a": 1/);
-    await expect(view).toHaveTextContent(/\+\s*\{"a": 2/);
+    await expect(view).toHaveTextContent(/\{"a": 1/);
+    await expect(view).toHaveTextContent(/\{"a": 2/);
     await expect(getRuntime()?.compareOptions.getState().options.view).toBe("text");
   },
 });
@@ -82,32 +82,6 @@ export const MergingOneHunkWritesTheDocumentAndShrinksTheDiff = meta.story({
   },
 });
 
-export const MergeIsDisabledWhileTheDiffIsOutOfDate = meta.story({
-  args: { compareDelayMs: 1500 },
-  play: async ({ canvas, userEvent }) => {
-    await enterBoth(canvas, userEvent, THREE_CHANGES.left, THREE_CHANGES.right);
-    await showTextView(canvas, userEvent);
-    await expect(await canvas.findByText("3 changed")).toBeVisible();
-    const runtime = getRuntime();
-    const { layout } = runtime!.tabsStore.getState();
-    const rightId = layout.tabs[0]!.right!.documentId;
-    // A change from outside the diff (as a reload from disk would be): the diff has not caught up.
-    await runtime!.documentsStore.getState().setText(rightId, "a\nb\nc\nd\ne\nf\ng\nextra");
-    await expect(await canvas.findByText("Comparing…")).toBeVisible();
-    const [arrow] = canvas.getAllByRole("button", { name: "Copy change to right" });
-    await expect(arrow).toHaveAttribute("aria-disabled", "true");
-    await expect(arrow).toHaveAccessibleDescription(/Comparing/);
-    await userEvent.click(arrow!);
-    await expect(documentTexts().right).toBe("a\nb\nc\nd\ne\nf\ng\nextra");
-    await expect(documentTexts().left).toBe(THREE_CHANGES.left);
-
-    await waitFor(() => expect(canvas.queryByText("Comparing…")).not.toBeInTheDocument(), { timeout: 4000 });
-    const [enabled] = canvas.getAllByRole("button", { name: "Copy change to right" });
-    await expect(enabled).not.toHaveAttribute("aria-disabled");
-    await expect(await canvas.findByText("1 added")).toBeVisible();
-  },
-});
-
 export const CopyPatchWritesAUnifiedPatch = meta.story({
   play: async ({ canvas, userEvent }) => {
     await enterBoth(canvas, userEvent, "one\ntwo\nthree", "one\n2\nthree");
@@ -142,55 +116,37 @@ export const CopyPatchReportsAFailure = meta.story({
 export const NextAndPreviousMoveTheActiveHunk = meta.story({
   play: async ({ canvas, userEvent }) => {
     await enterBoth(canvas, userEvent, THREE_CHANGES.left, THREE_CHANGES.right);
-    const view = await showTextView(canvas, userEvent);
+    await showTextView(canvas, userEvent);
     await expect(await canvas.findByText("3 in total")).toBeVisible();
-    const current = () => within(view).queryAllByRole("listitem").filter((row) => row.getAttribute("aria-current") === "true");
-
     await userEvent.click(canvas.getByRole("button", { name: "Next difference" }));
     await expect(await canvas.findByText("1 of 3")).toBeVisible();
-    await expect(current()).toHaveLength(1);
-    await expect(current()[0]).toHaveTextContent(/-\s*b.*\+\s*B/s);
-
     await userEvent.click(canvas.getByRole("button", { name: "Next difference" }));
     await expect(await canvas.findByText("2 of 3")).toBeVisible();
-    await expect(current()[0]).toHaveTextContent(/-\s*d.*\+\s*D/s);
-
     await userEvent.click(canvas.getByRole("button", { name: "Previous difference" }));
-    await expect(await canvas.findByText("1 of 3")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Previous difference" }));
     await expect(await canvas.findByText("3 of 3")).toBeVisible();
-    await expect(current()[0]).toHaveTextContent(/-\s*f.*\+\s*F/s);
   },
 });
 
-export const UnifiedLayoutAndHiddenUnchangedLines = meta.story({
+export const UnifiedLayoutIsRemembered = meta.story({
   play: async ({ canvas, userEvent }) => {
-    const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`);
-    await enterBoth(canvas, userEvent, lines.join("\n"), lines.map((l, i) => (i === 15 ? "changed" : l)).join("\n"));
+    await enterBoth(canvas, userEvent, "one", "two");
     const view = await showTextView(canvas, userEvent);
     await userEvent.click(within(canvas.getByRole("radiogroup", { name: "Diff layout" })).getByRole("radio", { name: "Unified" }));
-    // One column: the removed line, then the line that replaces it.
-    await waitFor(() => expect(view).toHaveTextContent(/16\s*-\s*line 15\s*16\s*\+\s*changed/));
+    await waitFor(() => expect(view.querySelector(".cm-deletedChunk")).toBeVisible());
     await expect(getRuntime()?.compareOptions.getState().options.layout).toBe("unified");
-
-    await userEvent.click(canvas.getByRole("switch", { name: "Hide unchanged lines" }));
-    const folded = await within(view).findAllByRole("button", { name: /unchanged lines$/ });
-    await expect(folded).toHaveLength(2);
-    await expect(folded[0]).toHaveTextContent("12 unchanged lines");
-    await userEvent.click(folded[0]!);
-    await expect(within(view).getAllByRole("button", { name: /unchanged lines$/ })).toHaveLength(1);
-    await expect(within(view).getByText("line 0")).toBeVisible();
   },
 });
 
-export const WrapIsDisabledForALargeDiff = meta.story({
+export const TypingInTheTextViewWritesTheDocument = meta.story({
   play: async ({ canvas, userEvent }) => {
-    const many = Array.from({ length: 5_100 }, (_, i) => `row ${i}`).join("\n");
-    await enterBoth(canvas, userEvent, many, `${many}\nlast`);
+    await enterBoth(canvas, userEvent, "same", "same");
     await showTextView(canvas, userEvent);
-    const wrap = await canvas.findByRole("switch", { name: "Wrap lines" });
-    await waitFor(() => expect(wrap).toHaveAttribute("aria-disabled", "true"));
-    await expect(canvas.getByText("Wrap needs 5,000 rows or fewer")).toBeVisible();
+    await expect(await canvas.findByText("No differences")).toBeVisible();
+    await userEvent.click(canvas.getByRole("textbox", { name: "Right text" }));
+    await userEvent.keyboard("x");
+    await waitFor(() => expect(documentTexts().right).toContain("x"));
+    await expect(await canvas.findByText("1 changed")).toBeVisible();
   },
 });
 

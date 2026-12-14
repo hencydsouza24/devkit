@@ -1,18 +1,11 @@
 import { byteLength, checkSize } from "@/lib/files/size";
 import {
-  collapseUnchanged,
   diffText,
-  mergeHunk,
-  type CollapsedRow,
-  type DiffRow,
   type TextDiffOptions,
   type TextDiffResult,
 } from "@/lib/text-diff/text-diff";
 
 export const MAX_COMBINED_LINES = 200_000;
-export const MAX_WRAP_ROWS = 5_000;
-export const MAX_MERGE_UNDO = 10;
-export const CONTEXT_LINES = 3;
 
 export type TextDiffState =
   | { status: "unavailable"; reason: string }
@@ -59,60 +52,4 @@ export function deriveTextDiffState({ leftText, rightText, options }: TextDiffIn
     result: diffText(leftText, rightText, options),
     source: { leftText, rightText },
   };
-}
-
-export function canWrap(result: TextDiffResult): boolean {
-  return result.rows.length <= MAX_WRAP_ROWS;
-}
-
-export type MergePlan = { ok: true; left: string; right: string } | { ok: false; message: string };
-
-export interface MergeRequest {
-  state: TextDiffState | null;
-  /** The documents' texts right now. */
-  current: { leftText: string; rightText: string };
-  hunkId: number;
-  direction: "toLeft" | "toRight";
-}
-
-/**
- * A hunk addresses lines of the texts it was computed from, and `mergeHunk` only checks that
- * the lines exist. So a merge is planned only against a diff of the texts as they are now.
- */
-export function planMerge({ state, current, hunkId, direction }: MergeRequest): MergePlan {
-  if (state?.status !== "ready") return { ok: false, message: "There is no up-to-date diff to merge from" };
-  if (state.source.leftText !== current.leftText || state.source.rightText !== current.rightText) {
-    return { ok: false, message: "The text changed since this diff was computed: wait for it to update, then merge" };
-  }
-  const hunk = state.result.hunks.find((item) => item.id === hunkId);
-  if (!hunk) return { ok: false, message: "That change is no longer in the diff" };
-  try {
-    return { ok: true, ...mergeHunk(current.leftText, current.rightText, hunk, direction) };
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, message: `Could not merge this change: ${detail}` };
-  }
-}
-
-/** The rows to show: unchanged runs folded to the context, except the ones the user opened. */
-export function hideUnchanged(
-  rows: DiffRow[],
-  hide: boolean,
-  expanded: ReadonlySet<number>,
-): (DiffRow | CollapsedRow)[] {
-  if (!hide) return rows;
-  return applyExpansions(collapseUnchanged(rows, CONTEXT_LINES), rows, expanded);
-}
-
-export function applyExpansions(
-  folded: (DiffRow | CollapsedRow)[],
-  rows: DiffRow[],
-  expanded: ReadonlySet<number>,
-): (DiffRow | CollapsedRow)[] {
-  if (expanded.size === 0) return folded;
-  return folded.flatMap((row) =>
-    row.kind === "collapsed" && expanded.has(row.firstRowIndex)
-      ? rows.slice(row.firstRowIndex, row.firstRowIndex + row.count)
-      : [row],
-  );
 }

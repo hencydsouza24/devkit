@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffText, mergeHunk, type TextDiffOptions } from "./text-diff";
+import { diffText, type TextDiffOptions } from "./text-diff";
 
 // Near the line-diff bound these take ~1 s alone and several seconds when the suite runs in parallel.
 const HEAVY = 30_000;
@@ -37,8 +37,5 @@ describe("diffText: line diff bound", () => {
     expect(result.rows.filter((row) => row.left !== null)).toHaveLength(10_000);
     expect(result.rows.filter((row) => row.right !== null)).toHaveLength(10_000);
     expect(result.hunks).toHaveLength(1);
-    const merged = mergeHunk(left, right, result.hunks[0], "toRight");
-    expect(merged.right).toBe(left);
-    expect(diffText(merged.left, merged.right, PLAIN).hunks).toEqual([]);
   }, HEAVY);
 });
