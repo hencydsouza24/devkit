@@ -1,31 +1,43 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toPercent } from "./progress";
-import { checkForUpdate, installUpdate, restartApp } from "./updater";
+import { checkForUpdate, installUpdate, onCheckRequested, restartApp } from "./updater";
+import { errorMessage, updaterState, type Asked, type Install } from "./updater-state";
 
-export type UpdaterState =
-  | { phase: "idle" }
-  | { phase: "available"; version: string }
-  | { phase: "downloading"; version: string; percent: number | null }
-  | { phase: "ready"; version: string }
-  | { phase: "error"; version: string; message: string };
+export type { UpdaterState } from "./updater-state";
 
-type Install =
-  | { status: "idle" }
-  | { status: "downloading"; percent: number | null }
-  | { status: "done" }
-  | { status: "failed"; message: string };
+/** An app left open should still hear about a release. */
+const RECHECK_MS = 6 * 60 * 60 * 1000;
 
 export function useUpdater() {
   const [install, setInstall] = useState<Install>({ status: "idle" });
+  const [asked, setAsked] = useState<Asked>({ status: "no" });
   const [dismissed, setDismissed] = useState(false);
 
-  const { data: update = null } = useQuery({
+  const { data: update = null, refetch } = useQuery({
     queryKey: ["app-update"],
     queryFn: checkForUpdate,
     staleTime: Infinity,
+    refetchInterval: RECHECK_MS,
+    refetchIntervalInBackground: true,
     retry: false,
   });
+
+  async function check() {
+    setDismissed(false);
+    setAsked({ status: "checking" });
+    const result = await refetch();
+    setAsked(
+      result.isError ? { status: "failed", message: errorMessage(result.error) } : { status: "answered" },
+    );
+  }
+
+  useEffect(
+    () => onCheckRequested(() => void check()),
+    // `check` only uses stable functions, so one subscription serves the app's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   async function startInstall() {
     if (!update) return;
@@ -42,32 +54,13 @@ export function useUpdater() {
       });
       setInstall({ status: "done" });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Update failed";
-      setInstall({ status: "failed", message });
-    }
-  }
-
-  let state: UpdaterState = { phase: "idle" };
-  if (update && !dismissed) {
-    const version = update.version;
-    switch (install.status) {
-      case "idle":
-        state = { phase: "available", version };
-        break;
-      case "downloading":
-        state = { phase: "downloading", version, percent: install.percent };
-        break;
-      case "done":
-        state = { phase: "ready", version };
-        break;
-      case "failed":
-        state = { phase: "error", version, message: install.message };
-        break;
+      setInstall({ status: "failed", message: errorMessage(error) });
     }
   }
 
   return {
-    state,
+    state: updaterState(update?.version ?? null, install, asked, dismissed),
+    check: () => void check(),
     install: () => void startInstall(),
     restart: () => void restartApp(),
     dismiss: () => setDismissed(true),

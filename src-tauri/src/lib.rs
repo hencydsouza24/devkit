@@ -1,9 +1,14 @@
+/// Menu item id, and the event the frontend listens for.
+#[cfg(target_os = "macos")]
+const CHECK_FOR_UPDATES: &str = "check-for-updates";
+
 #[cfg(target_os = "macos")]
 fn build_macos_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
+    use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 
     let app_submenu = SubmenuBuilder::new(app, "devkit")
         .item(&PredefinedMenuItem::about(app, None, None)?)
+        .item(&MenuItemBuilder::with_id(CHECK_FOR_UPDATES, "Check for Updates…").build(app)?)
         .separator()
         .item(&PredefinedMenuItem::hide(app, None)?)
         .item(&PredefinedMenuItem::hide_others(app, None)?)
@@ -48,11 +53,20 @@ pub fn run() {
         .plugin(tauri_plugin_persisted_scope::init());
 
     #[cfg(target_os = "macos")]
-    let builder = builder.setup(|app| {
-        let menu = build_macos_menu(app.handle())?;
-        app.set_menu(menu)?;
-        Ok(())
-    });
+    let builder = builder
+        .setup(|app| {
+            let menu = build_macos_menu(app.handle())?;
+            app.set_menu(menu)?;
+            Ok(())
+        })
+        .on_menu_event(|app, event| {
+            use tauri::Emitter;
+            if event.id() == CHECK_FOR_UPDATES
+                && let Err(error) = app.emit(CHECK_FOR_UPDATES, ())
+            {
+                eprintln!("could not ask for an update check: {error}");
+            }
+        });
 
     builder
         .run(tauri::generate_context!())

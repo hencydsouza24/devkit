@@ -2,13 +2,22 @@ import { Progress } from "@base-ui/react/progress";
 import { Button } from "@/ui/atoms/button/button";
 import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 
-export type UpdateBannerState = "available" | "downloading" | "ready" | "error";
+export type UpdateBannerState =
+  | "checking"
+  | "current"
+  | "check-failed"
+  | "available"
+  | "downloading"
+  | "ready"
+  | "error";
 
 export interface UpdateBannerProps {
   state: UpdateBannerState;
-  version: string;
+  /** Set from "available" on. */
+  version?: string;
   percent?: number | null;
   message?: string;
+  onCheck: () => void;
   onInstall: () => void;
   onRestart: () => void;
   onDismiss: () => void;
@@ -19,6 +28,7 @@ export function UpdateBanner({
   version,
   percent = null,
   message,
+  onCheck,
   onInstall,
   onRestart,
   onDismiss,
@@ -28,6 +38,26 @@ export function UpdateBanner({
       role="status"
       className="flex items-center gap-4 border-b border-rule bg-panel px-7 py-2.5 text-sm"
     >
+      {state === "checking" && <StatusBadge status="pending" label="Checking for updates" />}
+      {state === "current" && (
+        <>
+          <StatusBadge status="valid" label="devkit is up to date" />
+          <Button className="ml-auto" variant="ghost" onClick={onDismiss}>
+            Dismiss
+          </Button>
+        </>
+      )}
+      {state === "check-failed" && (
+        <>
+          <StatusBadge status="error" label={`Could not check for updates: ${message}`} />
+          <Button className="ml-auto" variant="secondary" onClick={onCheck}>
+            Try again
+          </Button>
+          <Button variant="ghost" onClick={onDismiss}>
+            Dismiss
+          </Button>
+        </>
+      )}
       {state === "available" && (
         <>
           <span>

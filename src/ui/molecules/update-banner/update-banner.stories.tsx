@@ -7,6 +7,7 @@ const meta = preview.meta({
   parameters: { layout: "fullscreen" },
   args: {
     version: "0.2.0",
+    onCheck: fn(),
     onInstall: fn(),
     onRestart: fn(),
     onDismiss: fn(),
@@ -48,5 +49,28 @@ export const ErrorState = meta.story({
   play: async ({ args, canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await expect(args.onInstall).toHaveBeenCalledOnce();
+  },
+});
+
+export const Checking = meta.story({
+  args: { state: "checking" },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Checking for updates")).toBeVisible();
+  },
+});
+
+export const UpToDate = meta.story({
+  args: { state: "current" },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Dismiss" }));
+    await expect(args.onDismiss).toHaveBeenCalledOnce();
+  },
+});
+
+export const CheckFailed = meta.story({
+  args: { state: "check-failed", message: "network is unreachable" },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(args.onCheck).toHaveBeenCalledOnce();
   },
 });
