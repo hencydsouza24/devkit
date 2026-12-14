@@ -33,5 +33,5 @@ git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock
 git diff --cached --quiet || git commit -m "chore: release v$version"
 git tag -a "v$version" -m "v$version"
 
-echo "Created v$version. Publish with:"
-echo "  git push origin main v$version"
+echo "Created v$version. Build and publish it from this Mac with:"
+echo "  pnpm release:publish"

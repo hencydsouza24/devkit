@@ -1,8 +1,9 @@
 name: Release
 
+# Backup for scripts/publish.sh, which releases from a Mac. Run from the tag:
+#   gh workflow run release.yml --ref v1.2.3
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write

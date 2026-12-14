@@ -66,13 +66,14 @@ pnpm tauri dev            # run the desktop app
 pnpm storybook            # component workshop on :6006
 pnpm typecheck
 pnpm test                 # unit tests + Storybook story tests (Vitest + a11y)
-pnpm release 0.2.0        # bump versions, commit, tag (push is manual)
+pnpm release 0.2.0        # bump versions, commit, tag
+pnpm release:publish      # check, build, sign and publish that tag from this Mac
 pnpm build                # typecheck + frontend build
 ```
 
 ## CI and releases
 
-- `.github/workflows/ci.yml` runs on push/PR to `main`; `release.yml` runs on `v*` tags and reuses CI.
+- `.github/workflows/ci.yml` runs on push/PR to `main`; releases are built on the Mac by `scripts/publish.sh`. `release.yml` is the manual backup (`gh workflow run release.yml --ref v<version>`).
 - Never edit versions by hand; use `pnpm release <version>`. Cargo is the version source of truth for Tauri.
 - Auto-update uses the Tauri updater plugin. The signing key is in `~/.tauri/` and GitHub secrets, never in the repo. See `docs/superpowers/specs/2026-12-10-ci-release-autoupdate-design.md`.
 

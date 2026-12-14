@@ -99,10 +99,10 @@ Rust checks, from `src-tauri/`: `cargo fmt --check`, `cargo clippy -- -D warning
 
 ```sh
 pnpm release 0.2.0                  # bump versions, commit, tag
-git push origin main v0.2.0         # CI runs, then the release is built and published
+pnpm release:publish                # check, build, sign and publish from your Mac
 ```
 
-Pushing a `v*` tag builds the app, signs the updater artifacts, and publishes a GitHub Release. Installed apps pick it up on next launch. The updater signing key lives in `~/.tauri/` and in GitHub Actions secrets; back it up, because losing it means installed apps can no longer be updated.
+`release:publish` runs the checks, builds the app, signs the updater artifacts, and publishes a GitHub Release. If your Mac is unavailable, `gh workflow run release.yml --ref v0.2.0` does it on GitHub. Installed apps pick it up on next launch. The updater signing key lives in `~/.tauri/` and in GitHub Actions secrets; back it up, because losing it means installed apps can no longer be updated.
 
 Builds are arm64 and not notarized (no Apple Developer account), so the first install needs an extra step: open **System Settings → Privacy & Security** and allow devkit, or run `xattr -dr com.apple.quarantine /Applications/devkit.app`. Updates made from inside the app do not need it.
 

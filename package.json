@@ -12,7 +12,8 @@
     "build-storybook": "storybook build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "release": "scripts/release.sh"
+    "release": "scripts/release.sh",
+    "release:publish": "scripts/publish.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
