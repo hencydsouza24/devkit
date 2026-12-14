@@ -31,11 +31,15 @@ pnpm test
 (cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
 
 rm -rf "$bundle" # never upload a previous version's files
-# CI=true stops the DMG step from opening Finder windows.
-CI=true \
-  TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")" \
-  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$key.password")" \
-  pnpm tauri build --target "$target"
+build() {
+  # CI=true stops the DMG step from opening Finder windows.
+  CI=true \
+    TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")" \
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$key.password")" \
+    pnpm tauri build --target "$target"
+}
+# hdiutil "Resource busy" is a known macOS flake: one retry, which only rebundles.
+build || { sleep 10; build; }
 
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
