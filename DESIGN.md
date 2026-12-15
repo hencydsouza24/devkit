@@ -178,7 +178,7 @@ Controls are 8px radius, panes are 10px, tags 4px, status marks are circles. Bor
 - **Do** keep the app usable by keyboard alone, with a visible focus ring.
 
 ### Don't:
-- **Don't** use glow, gradients, or glass; the canvas is flat. There is one theme, dark.
+- **Don't** use glow, gradients, or glass; the canvas is flat. Dark is the default; Settings offers light, system and four accents. Every colour in `tokens.css` is a `light-dark()` pair, and the values listed here are the dark ones.
 - **Don't** use category hues as text colour or for status.
 - **Don't** add shadows at rest or nested cards.
 - **Don't** set mono type for labels that are not data.

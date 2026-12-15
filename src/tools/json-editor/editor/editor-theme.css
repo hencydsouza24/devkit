@@ -63,6 +63,6 @@
 
   --jse-message-error-background: var(--color-error);
   --jse-message-error-color: var(--color-accent-fg);
-  --jse-message-action-background: rgb(255 255 255 / 0.25);
-  --jse-message-action-background-highlight: rgb(255 255 255 / 0.4);
+  --jse-message-action-background: light-dark(rgb(0 0 0 / 0.2), rgb(255 255 255 / 0.25));
+  --jse-message-action-background-highlight: light-dark(rgb(0 0 0 / 0.35), rgb(255 255 255 / 0.4));
 }

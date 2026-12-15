@@ -13,8 +13,17 @@
 }
 
 @layer base {
+  /* Every colour token is a light-dark() pair, so this one property picks the theme. */
   :root {
     color-scheme: dark;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-theme="system"] {
+    color-scheme: light dark;
   }
 
   html,

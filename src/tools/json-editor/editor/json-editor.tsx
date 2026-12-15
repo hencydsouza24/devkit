@@ -10,6 +10,7 @@ import {
 } from "vanilla-jsoneditor";
 import "vanilla-jsoneditor/themes/jse-theme-dark.css";
 import "./editor-theme.css";
+import { useIsDark } from "@/lib/theme/theme";
 
 export type JsonPath = string[];
 export type EditorMode = "text" | "tree";
@@ -104,6 +105,7 @@ export function JsonEditor({
   readOnly = false,
   ref,
 }: JsonEditorProps) {
+  const isDark = useIsDark();
   const target = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
   const editorText = useRef(text);
@@ -163,5 +165,5 @@ export function JsonEditor({
     },
   }));
 
-  return <div ref={target} className="jse-theme-dark jse-theme-campus h-full" />;
+  return <div ref={target} className={`${isDark ? "jse-theme-dark " : ""}jse-theme-campus h-full`} />;
 }

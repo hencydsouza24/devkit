@@ -10,9 +10,11 @@ import { TopBar } from "./top-bar";
 
 export interface ShellProps {
   tools: readonly Tool[];
+  /** A page pinned to the bottom of the sidebar, opened with Mod+, */
+  settings?: Pick<Tool, "id" | "name" | "component">;
 }
 
-export function Shell({ tools }: ShellProps) {
+export function Shell({ tools, settings }: ShellProps) {
   const activeId = useShellStore((state) => state.activeId);
   const railCollapsed = useShellStore((state) => state.railCollapsed);
   const setActiveId = useShellStore((state) => state.setActiveId);
@@ -25,9 +27,17 @@ export function Shell({ tools }: ShellProps) {
       description: "Toggle sidebar",
       run: toggleRail,
     },
+    {
+      combo: "Mod+,",
+      description: "Open settings",
+      run: () => {
+        if (settings) setActiveId(settings.id);
+      },
+    },
   ]);
 
-  const active = tools.find((tool) => tool.id === activeId) ?? tools[0];
+  const active =
+    [...tools, ...(settings ? [settings] : [])].find((page) => page.id === activeId) ?? tools[0];
   if (!active) return null;
   const ActiveTool = active.component;
 
@@ -39,6 +49,7 @@ export function Shell({ tools }: ShellProps) {
         onSelect={setActiveId}
         collapsed={railCollapsed}
         onToggleCollapse={toggleRail}
+        settings={settings}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={active.name} />

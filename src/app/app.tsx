@@ -1,12 +1,15 @@
+import { SettingsPage } from "@/app/settings/settings-page";
 import { Shell } from "@/app/shell/shell";
 import { tools } from "@/app/tools";
 import { UpdateNotice } from "@/app/update-notice";
+
+const settings = { id: "settings", name: "Settings", component: SettingsPage };
 
 export function App() {
   return (
     <div className="flex h-full flex-col">
       <UpdateNotice />
-      <Shell tools={tools} />
+      <Shell tools={tools} settings={settings} />
     </div>
   );
 }

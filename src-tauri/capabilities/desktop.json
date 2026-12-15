@@ -21,6 +21,7 @@
     "fs:allow-write-file",
     "fs:allow-stat",
     "core:window:allow-destroy",
-    "core:window:allow-close"
+    "core:window:allow-close",
+    "core:window:allow-set-theme"
   ]
 }

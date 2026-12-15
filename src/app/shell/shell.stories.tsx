@@ -85,3 +85,14 @@ export const CollapseAndExpandSidebar = meta.story({
     await expect(nav).toHaveAttribute("data-collapsed", "false");
   },
 });
+
+const Settings = () => <p className="p-7">Settings workspace</p>;
+
+export const OpenSettings = meta.story({
+  args: { settings: { id: "settings", name: "Settings", component: Settings } },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Settings" }));
+    await expect(canvas.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    await expect(canvas.getByText("Settings workspace")).toBeVisible();
+  },
+});

@@ -8,6 +8,7 @@ export interface RailProps {
   onSelect: (id: string) => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
+  settings?: Pick<Tool, "id" | "name">;
 }
 
 function groupByCategory(tools: readonly Tool[]) {
@@ -46,12 +47,23 @@ function SidebarIcon({ collapsed }: { collapsed: boolean }) {
   );
 }
 
+function SlidersIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+      <path d="M2 5h6M12 5h2M2 11h2M8 11h6" />
+      <circle cx="10" cy="5" r="2" />
+      <circle cx="6" cy="11" r="2" />
+    </svg>
+  );
+}
+
 export function Rail({
   tools,
   activeId,
   onSelect,
   collapsed = false,
   onToggleCollapse,
+  settings,
 }: RailProps) {
   const toggleShortcut = formatShortcut("Mod+B", isMacPlatform());
   const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
@@ -151,6 +163,26 @@ export function Rail({
           </ul>
         </section>
       ))}
+
+      {settings ? (
+        <div className={`mt-auto pt-3 ${collapsed ? "px-2" : "px-3"}`}>
+          <button
+            type="button"
+            aria-label={settings.name}
+            aria-current={settings.id === activeId ? "page" : undefined}
+            title={`${settings.name} (${formatShortcut("Mod+,", isMacPlatform())})`}
+            onClick={() => onSelect(settings.id)}
+            className={`flex h-9 w-full items-center gap-3 rounded-control text-base transition-colors duration-100 ease-out ${
+              collapsed ? "justify-center" : "px-3"
+            } ${
+              settings.id === activeId ? "bg-accent font-bold text-accent-fg" : "hover:bg-rail-hover"
+            }`}
+          >
+            <SlidersIcon />
+            {collapsed ? null : settings.name}
+          </button>
+        </div>
+      ) : null}
     </nav>
   );
 }

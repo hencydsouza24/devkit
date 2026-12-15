@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 
@@ -8,6 +8,11 @@ export type { Update };
 export async function checkForUpdate(): Promise<Update | null> {
   if (!isTauri()) return null;
   return check();
+}
+
+/** Same path as the menu item, so the one banner reports the result. */
+export function requestUpdateCheck(): void {
+  if (isTauri()) void emit("check-for-updates");
 }
 
 /** The "Check for Updates…" menu item. Returns the unsubscribe. */

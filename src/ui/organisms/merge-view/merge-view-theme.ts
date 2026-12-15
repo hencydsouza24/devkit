@@ -17,6 +17,7 @@ export const mergeViewTheme = EditorView.theme(
     ".cm-placeholder": { color: "var(--color-ink-muted)" },
     ".cm-content": { caretColor: "var(--color-ink)", padding: "8px 0" },
     ".cm-cursor": { borderLeftColor: "var(--color-ink)" },
+    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: mix("--color-accent", 22) },
     ".cm-gutters": {
       backgroundColor: "var(--color-panel)",
       color: "var(--color-ink-muted)",
@@ -36,5 +37,4 @@ export const mergeViewTheme = EditorView.theme(
       cursor: "pointer",
     },
   },
-  { dark: true },
 );
