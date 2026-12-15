@@ -38,8 +38,13 @@ function apply({ theme, accent }: ThemeState, animate: boolean) {
     animate &&
     "startViewTransition" in document &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (crossfade) document.startViewTransition(update);
-  else update();
+  if (crossfade) {
+    const transition = document.startViewTransition(update);
+    // A quick second change skips this one; its promises then reject, and the update still ran.
+    for (const done of [transition.ready, transition.finished, transition.updateCallbackDone]) {
+      done.catch(() => {});
+    }
+  } else update();
   // The native title bar, and what prefers-color-scheme reports, follow the window theme.
   if (isTauri()) void getCurrentWindow().setTheme(theme === "system" ? null : theme);
 }
