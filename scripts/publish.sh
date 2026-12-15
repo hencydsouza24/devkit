@@ -38,8 +38,8 @@ build() {
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$key.password")" \
     pnpm tauri build --target "$target"
 }
-# hdiutil "Resource busy" is a known macOS flake: one retry, which only rebundles.
-build || { sleep 10; build; }
+# hdiutil "Resource busy" is a known macOS flake: retries only rebundle, so they are cheap.
+build || { sleep 30; build; } || { sleep 60; build; }
 
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
