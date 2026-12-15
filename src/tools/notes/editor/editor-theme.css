@@ -1,0 +1,16 @@
+/* BlockNote's own tokens, pointed at ours. The doubled class outranks its dark/light blocks. */
+.bn-container.bn-container[data-color-scheme] {
+  --bn-colors-editor-background: var(--color-paper);
+  --bn-colors-editor-text: var(--color-ink);
+  --bn-colors-menu-background: var(--color-panel);
+  --bn-colors-menu-text: var(--color-ink);
+  --bn-colors-tooltip-background: var(--color-rail);
+  --bn-colors-tooltip-text: var(--color-ink);
+  --bn-colors-hovered-background: var(--color-rail-hover);
+  --bn-colors-hovered-text: var(--color-ink);
+  --bn-colors-selected-background: var(--color-accent);
+  --bn-colors-selected-text: var(--color-accent-fg);
+  --bn-colors-border: var(--color-rule);
+  --bn-colors-side-menu: var(--color-ink-muted);
+  --bn-font-family: var(--font-sans);
+}

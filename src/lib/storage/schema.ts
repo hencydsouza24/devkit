@@ -31,3 +31,20 @@ export const recentFiles = sqliteTable("recent_files", {
   path: text("path").primaryKey(),
   openedAt: integer("opened_at").notNull(),
 });
+
+export const notes = sqliteTable("notes", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  /** The editor's block document as JSON. */
+  content: text("content").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+export const noteVersions = sqliteTable("note_versions", {
+  id: text("id").primaryKey(),
+  noteId: text("note_id").notNull(),
+  message: text("message").notNull(),
+  name: text("name").notNull(),
+  content: text("content").notNull(),
+  createdAt: integer("created_at").notNull(),
+});
