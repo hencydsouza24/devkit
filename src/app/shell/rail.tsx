@@ -72,7 +72,7 @@ export function Rail({
     <nav
       aria-label="Tools"
       data-collapsed={collapsed ? "true" : "false"}
-      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text border-r border-rule native:bg-transparent native:pt-0 transition-[width] duration-150 ease-out ${
+      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text border-r border-rule native:bg-rail/70 native:pt-0 transition-[width] duration-150 ease-out ${
         collapsed ? "w-14 native:w-20" : "w-rail"
       }`}
     >

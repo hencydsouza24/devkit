@@ -2,29 +2,29 @@
 name: devkit
 description: A dark design-tool canvas for developer tools, with one colour per kind of tool.
 colors:
-  paper: "#1b1c20"
-  panel: "#24262b"
-  rule: "#3a3e47"
-  dot: "#3a3d45"
-  ink: "#eceef2"
-  ink-muted: "#a3a9b4"
-  rail: "#141518"
-  rail-hover: "#262930"
-  rail-text: "#d7d9de"
-  rail-muted: "#9aa0ab"
-  accent: "#4c8dff"
-  accent-fg: "#06101f"
-  accent-hover: "#74a7ff"
-  cat-format: "#4c8dff"
-  cat-encode: "#f2b91c"
-  cat-hash: "#3fbf74"
-  cat-text: "#9d76f0"
-  cat-network: "#2fb4cf"
-  cat-convert: "#e062a0"
-  ok: "#5fd08a"
-  ok-fill: "#3fbf74"
-  warn: "#f2b91c"
-  warn-fill: "#f2b91c"
+  paper: "#1c1b1a"
+  panel: "#262423"
+  rule: "#3b3836"
+  dot: "#34312f"
+  ink: "#f1ede8"
+  ink-muted: "#a8a198"
+  rail: "#151413"
+  rail-hover: "#2a2826"
+  rail-text: "#e3ded8"
+  rail-muted: "#a09990"
+  accent: "#ff8a4c"
+  accent-fg: "#1a0d04"
+  accent-hover: "#ffa06b"
+  cat-format: "#7fb2e5"
+  cat-encode: "#e5c36b"
+  cat-hash: "#7fcf9a"
+  cat-text: "#b49be8"
+  cat-network: "#6fcfd1"
+  cat-convert: "#e58fb4"
+  ok: "#7fcf9a"
+  ok-fill: "#5fbf84"
+  warn: "#e5c36b"
+  warn-fill: "#e5c36b"
   error: "#ff7b72"
 typography:
   title:
@@ -87,26 +87,26 @@ components:
 
 **Creative North Star: "The Canvas"** (replaces "The Study Notebook", 2026-12-11)
 
-devkit is a workbench for developers and designers, so it opens like a design tool: graphite chrome, a dot-grid artboard under the work, and one electric blue for selection and action. Content is the brightest thing on screen. Colour is otherwise used to tell the kinds of tool apart, one fixed hue per category.
+devkit is a workbench for developers and designers, so it opens like a design tool: warm graphite chrome, a dot-grid artboard under the work, and one ember orange for selection and action. Content is the brightest thing on screen. Colour is otherwise used to tell the kinds of tool apart, one fixed hue per category.
 
 **Key Characteristics:**
 - Dark graphite surfaces separated by tone and 1px rules.
-- One electric blue: selected tool, primary action, focus.
+- One ember orange: selected tool, primary action, focus.
 - State is carried by shape as well as colour (solid, dashed, double).
 - Everything offline, local, and keyboard reachable.
 
 ## Colors
 
-Graphite neutrals, one electric blue, and a fixed wheel of category hues. `src/styles/tokens.css` is the source of truth.
+Warm graphite neutrals, one ember orange, and a fixed wheel of category hues, matched in lightness so none dominates. `src/styles/tokens.css` is the source of truth.
 
 ### Primary
-- **Selection Blue** (#4c8dff, hover #74a7ff): the selected tool, the primary action, focus rings, and the Format category. Text on it is #06101f.
+- **Ember Orange** (#ff8a4c, hover #ffa06b): the selected tool, the primary action, and focus rings. Text on it is #1a0d04.
 
 ### Secondary
-- **Category Wheel**: Format = blue (#4c8dff), Encode = mustard (#f2b91c), Hash = green (#3fbf74), Text = violet (#9d76f0), Network = teal (#2fb4cf), Convert = magenta (#e062a0). Each is used for a tool's tab, band, and nothing else.
+- **Category Wheel**: Format = blue (#7fb2e5), Encode = sand (#e5c36b), Hash = green (#7fcf9a), Text = violet (#b49be8), Network = teal (#6fcfd1), Convert = rose (#e58fb4). Each is used for a tool's tab, band, and nothing else.
 
 ### Neutral
-- **Rail** (#141518): the tool list. **Canvas** (#1b1c20): the app ground.
+- **Rail** (#151413, drawn 70% over the window material in the desktop app so the wallpaper cannot tint it): the tool list. **Canvas** (#1c1b1a): the app ground.
 - **Artboard** (#24262b): panes and inputs, over the dot grid.
 - **Rule** (#3a3e47): borders and dividers. **Dot** (#3a3d45): the dot grid.
 - **Ink** (#eceef2): text. **Muted Ink** (#a3a9b4): secondary text.
@@ -141,7 +141,7 @@ A fixed 248px rail, a 56px top bar, a work area, and a 32px status strip. The wo
 
 ## Elevation & Depth
 
-Flat. Depth comes from tonal layering: canvas ground, artboard panes, and ruled borders. There are no shadows at rest. Focus is a 2px blue outline with a 2px offset.
+Flat. Depth comes from tonal layering: canvas ground, artboard panes, and ruled borders. There are no shadows at rest. Focus is a 2px accent outline with a 2px offset.
 
 ## Shapes
 
@@ -151,7 +151,7 @@ Controls are 8px radius, panes are 10px, tags 4px, status marks are circles. Bor
 
 ### Buttons
 - **Shape:** 8px radius, 36px tall, 16px side padding, 14px medium text.
-- **Primary:** blue fill, near-black text; hover shifts to #74a7ff.
+- **Primary:** accent fill, near-black text; hover shifts to #ffa06b.
 - **Secondary:** artboard fill, ruled border, ink text. **Ghost:** transparent, tinted on hover.
 - **Disabled:** 50% opacity, no pointer events.
 
@@ -161,7 +161,7 @@ Controls are 8px radius, panes are 10px, tags 4px, status marks are circles. Bor
 - **Error:** 2px dashed vermilion border with `aria-invalid`.
 
 ### Switch
-- 36 x 20px track; off is canvas with a ruled border and an ink thumb, on is blue with a near-black thumb.
+- 36 x 20px track; off is canvas with a ruled border and an ink thumb, on is the accent with a near-black thumb.
 
 ### Panel
 - Dot-grid body over artboard, 10px radius, ruled border, and a header with a 12px bold label and mono metadata.
@@ -173,14 +173,14 @@ Controls are 8px radius, panes are 10px, tags 4px, status marks are circles. Bor
 
 ### Do:
 - **Do** keep the dot grid at 16px and Dot (#3a3d45); it is felt, not seen.
-- **Do** reserve blue for selection, the single primary action, and focus.
+- **Do** reserve the accent for selection, the single primary action, and focus.
 - **Do** pair every state colour with a shape and a text label.
 - **Do** keep the app usable by keyboard alone, with a visible focus ring.
 - **Do** keep motion to arrivals and feedback: 100–180ms, opacity and transform, exponential ease-out. A theme change crossfades the window. Reduced motion turns it all off.
 - **Do** let the desktop window act like a Mac app: overlay title bar (the traffic lights sit over the sidebar, which is translucent), UI text not selectable, no rubber-banding, system menus only. All of it hangs off the `native:` variant, so Storybook and the browser stay opaque.
 
 ### Don't:
-- **Don't** use glow, gradients, or glass; the canvas is flat. Dark is the default; Settings offers light, system and four accents. Every colour in `tokens.css` is a `light-dark()` pair, and the values listed here are the dark ones.
+- **Don't** use glow, gradients, or glass; the canvas is flat. Dark is the default; Settings offers light, system and five accents (orange is the default). Every colour in `tokens.css` is a `light-dark()` pair, and the values listed here are the dark ones.
 - **Don't** use category hues as text colour or for status.
 - **Don't** add shadows at rest or nested cards.
 - **Don't** set mono type for labels that are not data.

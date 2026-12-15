@@ -3,33 +3,34 @@
   --font-sans: "Zen Kaku Gothic New", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --color-paper: light-dark(#f4f5f7, #1b1c20);
-  --color-panel: light-dark(#ffffff, #24262b);
-  --color-rule: light-dark(#d5d9e0, #3a3e47);
-  --color-dot: light-dark(#dcdfe5, #3a3d45);
-  --color-ink: light-dark(#17181c, #eceef2);
-  --color-ink-muted: light-dark(#525965, #a3a9b4);
+  --color-paper: light-dark(#f6f3ee, #1c1b1a);
+  --color-panel: light-dark(#fffdf9, #262423);
+  --color-rule: light-dark(#ddd6cb, #3b3836);
+  --color-dot: light-dark(#e3ddd2, #34312f);
+  --color-ink: light-dark(#1d1b18, #f1ede8);
+  --color-ink-muted: light-dark(#5e5850, #a8a198);
 
-  --color-rail: light-dark(#eaecf0, #141518);
-  --color-rail-hover: light-dark(#dde0e6, #262930);
-  --color-rail-text: light-dark(#2b2e35, #d7d9de);
-  --color-rail-muted: light-dark(#525965, #9aa0ab);
-  --color-accent: light-dark(#1a56c4, #4c8dff);
-  --color-accent-fg: light-dark(#ffffff, #06101f);
-  --color-accent-hover: light-dark(#14459f, #74a7ff);
+  --color-rail: light-dark(#ebe6dd, #151413);
+  --color-rail-hover: light-dark(#e0d9ce, #2a2826);
+  --color-rail-text: light-dark(#2b2824, #e3ded8);
+  --color-rail-muted: light-dark(#5e5850, #a09990);
+  --color-accent: light-dark(#c2410c, #ff8a4c);
+  --color-accent-fg: light-dark(#ffffff, #1a0d04);
+  --color-accent-hover: light-dark(#9a3412, #ffa06b);
   --color-backdrop: light-dark(#00000066, #000000a6);
 
-  --color-cat-format: #4c8dff;
-  --color-cat-encode: #f2b91c;
-  --color-cat-hash: #3fbf74;
-  --color-cat-text: #9d76f0;
-  --color-cat-network: #2fb4cf;
-  --color-cat-convert: #e062a0;
+  /* Category hues share one lightness and chroma, so no tool shouts over another. */
+  --color-cat-format: light-dark(#2f6fb8, #7fb2e5);
+  --color-cat-encode: light-dark(#a87408, #e5c36b);
+  --color-cat-hash: light-dark(#2e8b57, #7fcf9a);
+  --color-cat-text: light-dark(#7a55d1, #b49be8);
+  --color-cat-network: light-dark(#1c8c9a, #6fcfd1);
+  --color-cat-convert: light-dark(#c2457f, #e58fb4);
 
-  --color-ok: light-dark(#14663a, #5fd08a);
-  --color-ok-fill: light-dark(#2a9a58, #3fbf74);
-  --color-warn: light-dark(#6b4700, #f2b91c);
-  --color-warn-fill: light-dark(#d99a06, #f2b91c);
+  --color-ok: light-dark(#1f6b3d, #7fcf9a);
+  --color-ok-fill: light-dark(#2a9a58, #5fbf84);
+  --color-warn: light-dark(#6b4700, #e5c36b);
+  --color-warn-fill: light-dark(#d99a06, #e5c36b);
   --color-error: light-dark(#b8241a, #ff7b72);
 
   --radius-control: 8px;
@@ -58,7 +59,11 @@
   }
 }
 
-/* Accent choices from Settings. Blue is the default above. */
+/* Accent choices from Settings. Orange is the default above. */
+:root[data-accent="blue"] {
+  --color-accent: light-dark(#1a56c4, #4c8dff);
+  --color-accent-hover: light-dark(#14459f, #74a7ff);
+}
 :root[data-accent="violet"] {
   --color-accent: light-dark(#6236c4, #a585f5);
   --color-accent-hover: light-dark(#4f2aa3, #bda5fa);

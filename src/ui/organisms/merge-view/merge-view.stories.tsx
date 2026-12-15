@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../../.storybook/preview";
+import { isMacPlatform } from "@/lib/shortcuts/shortcuts";
 import { MergeView, type MergeViewProps } from "./merge-view";
 
 const OPTIONS = {
@@ -186,3 +187,14 @@ export const UnifiedKeepsUpWhileIgnoringWhitespace = meta.story({
 });
 
 export const Empty = meta.story({ args: { left: "", right: "" } });
+
+export const FindInAPane = meta.story({
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(canvas.getByRole("textbox", { name: "Modified text" }));
+    await userEvent.keyboard(isMacPlatform() ? "{Meta>}f{/Meta}" : "{Control>}f{/Control}");
+    const find = await canvas.findByRole("textbox", { name: "Find" });
+    await userEvent.type(find, "8080");
+    await waitFor(() => expect(canvasElement.querySelectorAll(".cm-searchMatch").length).toBe(1));
+    await expect(canvas.getByRole("textbox", { name: "Original text" })).toBeVisible();
+  },
+});

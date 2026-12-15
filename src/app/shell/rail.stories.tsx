@@ -88,7 +88,7 @@ export const NativeCollapsed = meta.story({
   },
 });
 
-/** Inside the desktop window: a drag strip clears the traffic lights and the sidebar is transparent. */
+/** Inside the desktop window: a drag strip clears the traffic lights and the sidebar is translucent. */
 export const NativeWindow = meta.story({
   // Stands in for the window material the real sidebar is drawn over.
   decorators: [
@@ -107,6 +107,7 @@ export const NativeWindow = meta.story({
   play: async ({ canvas }) => {
     const nav = canvas.getByRole("navigation", { name: "Tools" });
     await expect(nav.querySelector("[data-tauri-drag-region]")).toBeVisible();
-    await expect(getComputedStyle(nav).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    // 70% of the rail colour, so the window material shows through but cannot tint it.
+    await expect(getComputedStyle(nav).backgroundColor).toContain("/ 0.7");
   },
 });

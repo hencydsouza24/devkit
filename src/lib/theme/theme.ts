@@ -6,7 +6,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { createSafeStorage } from "@/lib/storage/zustand-storage";
 
 export const THEMES = ["system", "light", "dark"] as const;
-export const ACCENTS = ["blue", "violet", "green", "pink"] as const;
+export const ACCENTS = ["orange", "blue", "violet", "green", "pink"] as const;
 export type Theme = (typeof THEMES)[number];
 export type Accent = (typeof ACCENTS)[number];
 
@@ -21,7 +21,7 @@ export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
       theme: "dark",
-      accent: "blue",
+      accent: "orange",
       setTheme: (theme) => set({ theme }),
       setAccent: (accent) => set({ accent }),
     }),

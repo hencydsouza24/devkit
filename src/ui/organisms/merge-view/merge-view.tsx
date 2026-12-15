@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { defaultKeymap, history, historyKeymap, invertedEffects } from "@codemirror/commands";
 import { json } from "@codemirror/lang-json";
+import { search, searchKeymap } from "@codemirror/search";
 import {
   MergeView as CodeMirrorMergeView,
   getChunks,
@@ -140,7 +141,9 @@ export function MergeView(props: MergeViewProps) {
       language.current.of(looksLikeJson(latest.current.left) || looksLikeJson(latest.current.right) ? json() : []),
       jsonHighlight,
       highlightActiveLine(),
-      keymap.of([...defaultKeymap.filter((k) => !APP_KEYS.has(k.key ?? "")), ...historyKeymap]),
+      // Cmd+F finds in the pane you are typing in; F3 / Cmd+G step through matches.
+      search({ top: true }),
+      keymap.of([...defaultKeymap.filter((k) => !APP_KEYS.has(k.key ?? "")), ...searchKeymap, ...historyKeymap]),
       placeholder(`Paste or type ${label.toLowerCase()} text…`),
       EditorView.contentAttributes.of({ "aria-label": `${label} text` }),
       mergeViewTheme,
