@@ -53,7 +53,7 @@ export function Shell({ tools, settings }: ShellProps) {
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar title={active.name} />
-        <main className="flex min-h-0 flex-1 flex-col">
+        <main key={active.id} className="flex min-h-0 flex-1 animate-fade flex-col">
           <Suspense
             fallback={
               <p role="status" className="p-7">
@@ -61,7 +61,7 @@ export function Shell({ tools, settings }: ShellProps) {
               </p>
             }
           >
-            <ActiveTool key={active.id} />
+            <ActiveTool />
           </Suspense>
         </main>
         <StatusStrip items={items} />

@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, waitFor } from "storybook/test";
 import preview from "../../../.storybook/preview";
 import { syncTheme, useThemeStore } from "@/lib/theme/theme";
 import { SettingsPage } from "./settings-page";
@@ -23,8 +23,9 @@ export const PickLightAndViolet = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("radio", { name: "Light" }));
     await userEvent.click(canvas.getByRole("radio", { name: "Violet" }));
-    await expect(document.documentElement.dataset.theme).toBe("light");
-    await expect(document.documentElement.dataset.accent).toBe("violet");
+    // The change is applied inside a view transition, a frame later.
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"));
+    await waitFor(() => expect(document.documentElement.dataset.accent).toBe("violet"));
   },
 });
 

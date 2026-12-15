@@ -26,7 +26,7 @@ export function HistoryPanel({ repository, noteId, onSaveVersion, onDiff, onRest
   });
 
   return (
-    <aside aria-label="Version history" className="flex w-64 shrink-0 flex-col gap-3 overflow-hidden border-l border-rule p-3">
+    <aside aria-label="Version history" className="flex w-64 shrink-0 animate-fade flex-col gap-3 overflow-hidden border-l border-rule p-3">
       <form
         className="flex flex-col gap-2"
         onSubmit={(event) => {

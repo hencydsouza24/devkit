@@ -36,7 +36,7 @@ export function UpdateBanner({
   return (
     <div
       role="status"
-      className="flex items-center gap-4 border-b border-rule bg-panel px-7 py-2.5 text-sm"
+      className="flex animate-enter items-center gap-4 border-b border-rule bg-panel px-7 py-2.5 text-sm"
     >
       {state === "checking" && <StatusBadge status="pending" label="Checking for updates" />}
       {state === "current" && (

@@ -46,6 +46,16 @@
   --text-xl: 22px;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Arrivals only: short, decelerating, and never hiding content if animation is off. */
+  --animate-fade: fade 150ms var(--ease-out-expo);
+  --animate-enter: enter 180ms var(--ease-out-expo);
+  @keyframes fade {
+    from { opacity: 0; }
+  }
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(-4px); }
+  }
 }
 
 /* Accent choices from Settings. Blue is the default above. */

@@ -60,7 +60,8 @@ export const OpensRecentFiles = meta.story({
   },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Recent files" }));
-    await expect(await screen.findByRole("menuitem", { name: /gone\.json/ })).toBeVisible();
+    // The menu fades in, so its first frame is transparent.
+    await waitFor(async () => expect(await screen.findByRole("menuitem", { name: /gone\.json/ })).toBeVisible());
     await userEvent.click(screen.getByRole("menuitem", { name: /gone\.json/ }));
     await expect(await canvas.findByRole("alert")).toHaveTextContent(
       "“gone.json” no longer exists. Removed from recent files.",

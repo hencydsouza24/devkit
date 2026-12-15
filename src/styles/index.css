@@ -58,9 +58,17 @@
     color: var(--color-ink-muted);
   }
 
+  /* A theme change crossfades the whole window. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+    animation-timing-function: var(--ease-out-expo);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * {
       transition-duration: 0ms !important;
+      animation-duration: 0ms !important;
     }
   }
 }

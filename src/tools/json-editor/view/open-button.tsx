@@ -46,7 +46,7 @@ export function OpenButton({ recentFiles, disabled, onOpen, onOpenRecent }: Open
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="start" sideOffset={4}>
-            <Menu.Popup className="max-w-96 rounded-control border border-rule bg-panel p-1">
+            <Menu.Popup className="max-w-96 rounded-control border border-rule bg-panel p-1 transition-opacity duration-100 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0">
               {recentFiles.length === 0 ? (
                 <p className="px-3 py-1.5 text-sm text-ink-muted">No recent files</p>
               ) : (

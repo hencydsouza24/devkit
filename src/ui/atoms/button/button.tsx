@@ -29,7 +29,7 @@ export function Button({
 }: ButtonProps) {
   return (
     <BaseButton
-      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border font-medium aria-pressed:border-accent aria-pressed:text-accent transition-colors duration-100 ease-out disabled:pointer-events-none disabled:opacity-50 ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-control border font-medium aria-pressed:border-accent aria-pressed:text-accent transition-[color,background-color,border-color,translate] duration-100 ease-out active:translate-y-px disabled:pointer-events-none disabled:opacity-50 ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     />
   );

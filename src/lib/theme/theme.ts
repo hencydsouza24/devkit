@@ -29,17 +29,25 @@ export const useThemeStore = create<ThemeState>()(
   ),
 );
 
-function apply({ theme, accent }: ThemeState) {
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.accent = accent;
+function apply({ theme, accent }: ThemeState, animate: boolean) {
+  const update = () => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.accent = accent;
+  };
+  const crossfade =
+    animate &&
+    "startViewTransition" in document &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (crossfade) document.startViewTransition(update);
+  else update();
   // The native title bar, and what prefers-color-scheme reports, follow the window theme.
   if (isTauri()) void getCurrentWindow().setTheme(theme === "system" ? null : theme);
 }
 
 /** Applies the saved look now and on every change. */
 export function syncTheme(): () => void {
-  apply(useThemeStore.getState());
-  return useThemeStore.subscribe(apply);
+  apply(useThemeStore.getState(), false);
+  return useThemeStore.subscribe((state) => apply(state, true));
 }
 
 const darkQuery = () => window.matchMedia("(prefers-color-scheme: dark)");
