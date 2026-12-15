@@ -1,4 +1,5 @@
-import { Suspense } from "react";
+import { Suspense, useEffect, type ReactNode } from "react";
+import { onNativeEvent } from "@/lib/native/native";
 import { useShortcuts } from "@/lib/shortcuts/use-shortcuts";
 import { StatusBadge } from "@/ui/atoms/status-badge/status-badge";
 import type { Tool } from "../tool-registry";
@@ -12,9 +13,11 @@ export interface ShellProps {
   tools: readonly Tool[];
   /** A page pinned to the bottom of the sidebar, opened with Mod+, */
   settings?: Pick<Tool, "id" | "name" | "component">;
+  /** Shown above the page title. Inside the content column, so the sidebar always reaches the window's top edge. */
+  banner?: ReactNode;
 }
 
-export function Shell({ tools, settings }: ShellProps) {
+export function Shell({ tools, settings, banner }: ShellProps) {
   const activeId = useShellStore((state) => state.activeId);
   const railCollapsed = useShellStore((state) => state.railCollapsed);
   const setActiveId = useShellStore((state) => state.setActiveId);
@@ -36,6 +39,17 @@ export function Shell({ tools, settings }: ShellProps) {
     },
   ]);
 
+  const settingsId = settings?.id;
+  useEffect(() => {
+    const offs = [
+      onNativeEvent("toggle-sidebar", toggleRail),
+      onNativeEvent("open-settings", () => {
+        if (settingsId) setActiveId(settingsId);
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [toggleRail, setActiveId, settingsId]);
+
   const active =
     [...tools, ...(settings ? [settings] : [])].find((page) => page.id === activeId) ?? tools[0];
   if (!active) return null;
@@ -51,7 +65,8 @@ export function Shell({ tools, settings }: ShellProps) {
         onToggleCollapse={toggleRail}
         settings={settings}
       />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col bg-paper">
+        {banner}
         <TopBar title={active.name} />
         <main key={active.id} className="flex min-h-0 flex-1 animate-fade flex-col">
           <Suspense

@@ -72,3 +72,41 @@ export const Collapsed = meta.story({
     await expect(args.onToggleCollapse).toHaveBeenCalledTimes(1);
   },
 });
+
+/** The traffic lights are about 68px wide, so the collapsed sidebar widens past them. */
+export const NativeCollapsed = meta.story({
+  args: { collapsed: true, onToggleCollapse: fn() },
+  beforeEach: () => {
+    document.documentElement.dataset.native = "";
+    return () => {
+      delete document.documentElement.dataset.native;
+    };
+  },
+  play: async ({ canvas }) => {
+    const nav = canvas.getByRole("navigation", { name: "Tools" });
+    await expect(nav.getBoundingClientRect().width).toBeGreaterThanOrEqual(76);
+  },
+});
+
+/** Inside the desktop window: a drag strip clears the traffic lights and the sidebar is transparent. */
+export const NativeWindow = meta.story({
+  // Stands in for the window material the real sidebar is drawn over.
+  decorators: [
+    (Story) => (
+      <div className="flex h-full bg-rail">
+        <Story />
+      </div>
+    ),
+  ],
+  beforeEach: () => {
+    document.documentElement.dataset.native = "";
+    return () => {
+      delete document.documentElement.dataset.native;
+    };
+  },
+  play: async ({ canvas }) => {
+    const nav = canvas.getByRole("navigation", { name: "Tools" });
+    await expect(nav.querySelector("[data-tauri-drag-region]")).toBeVisible();
+    await expect(getComputedStyle(nav).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  },
+});

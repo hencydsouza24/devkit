@@ -9,10 +9,17 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "devkit",
         "theme": "Dark",
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 22 },
+        "transparent": true,
+        "visible": false,
+        "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" },
         "width": 1280,
         "height": 800,
         "minWidth": 960,

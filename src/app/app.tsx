@@ -8,8 +8,7 @@ const settings = { id: "settings", name: "Settings", component: SettingsPage };
 export function App() {
   return (
     <div className="flex h-full flex-col">
-      <UpdateNotice />
-      <Shell tools={tools} settings={settings} />
+      <Shell tools={tools} settings={settings} banner={<UpdateNotice />} />
     </div>
   );
 }

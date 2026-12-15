@@ -6,6 +6,9 @@
 @import "@fontsource/jetbrains-mono/latin-500.css";
 @import "./tokens.css";
 
+/* True inside the Tauri window only, where the title bar and sidebar are native. */
+@custom-variant native (:root[data-native] &);
+
 @utility dot-grid {
   background-color: var(--color-panel);
   background-image: radial-gradient(var(--color-dot) 1px, transparent 1.2px);
@@ -30,6 +33,32 @@
   body,
   #root {
     height: 100%;
+  }
+
+  /* The app is not a web page: no rubber-banding, and only editable text and messages select. */
+  html {
+    overscroll-behavior: none;
+  }
+
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable],
+  .cm-editor,
+  .jse-main,
+  [role="alert"],
+  [role="status"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* The window material shows through the sidebar. */
+  :root[data-native] body {
+    background: transparent;
   }
 
   body {

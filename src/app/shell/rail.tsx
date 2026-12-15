@@ -72,10 +72,12 @@ export function Rail({
     <nav
       aria-label="Tools"
       data-collapsed={collapsed ? "true" : "false"}
-      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text border-r border-rule transition-[width] duration-150 ease-out ${
-        collapsed ? "w-14" : "w-rail"
+      className={`flex shrink-0 flex-col overflow-y-auto bg-rail py-4 text-rail-text border-r border-rule native:bg-transparent native:pt-0 transition-[width] duration-150 ease-out ${
+        collapsed ? "w-14 native:w-20" : "w-rail"
       }`}
     >
+      {/* Room for the traffic lights, and a place to drag the window. */}
+      <div data-tauri-drag-region aria-hidden className="hidden h-10 shrink-0 native:block" />
       <div
         className={`flex items-center pb-3 ${
           collapsed ? "justify-center px-2" : "justify-between px-6"

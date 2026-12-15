@@ -96,3 +96,14 @@ export const OpenSettings = meta.story({
     await expect(canvas.getByText("Settings workspace")).toBeVisible();
   },
 });
+
+export const WithBanner = meta.story({
+  args: { banner: <p role="status" className="border-b border-rule bg-panel px-7 py-2.5 text-sm">devkit 0.7.0 is available.</p> },
+  play: async ({ canvas }) => {
+    const banner = canvas.getByText("devkit 0.7.0 is available.");
+    const title = canvas.getByRole("heading", { level: 1, name: "Formatter" });
+    await expect(banner).toBeVisible();
+    // The banner sits above the page title, in the content column.
+    await expect(banner.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+});

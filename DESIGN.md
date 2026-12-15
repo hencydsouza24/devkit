@@ -177,6 +177,7 @@ Controls are 8px radius, panes are 10px, tags 4px, status marks are circles. Bor
 - **Do** pair every state colour with a shape and a text label.
 - **Do** keep the app usable by keyboard alone, with a visible focus ring.
 - **Do** keep motion to arrivals and feedback: 100–180ms, opacity and transform, exponential ease-out. A theme change crossfades the window. Reduced motion turns it all off.
+- **Do** let the desktop window act like a Mac app: overlay title bar (the traffic lights sit over the sidebar, which is translucent), UI text not selectable, no rubber-banding, system menus only. All of it hangs off the `native:` variant, so Storybook and the browser stay opaque.
 
 ### Don't:
 - **Don't** use glow, gradients, or glass; the canvas is flat. Dark is the default; Settings offers light, system and four accents. Every colour in `tokens.css` is a `light-dark()` pair, and the values listed here are the dark ones.
