@@ -36,17 +36,24 @@ build() {
   CI=true \
     TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")" \
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat "$key.password")" \
-    pnpm tauri build --target "$target"
+    pnpm tauri build --target "$target" --bundles app
 }
-# hdiutil "Resource busy" is a known macOS flake: retries only rebundle, so they are cheap.
-build || { sleep 30; build; } || { sleep 60; build; }
+# The app and updater files come from Tauri. Its own DMG step mounts a temporary volume, and macOS
+# sometimes refuses to unmount it ("Resource busy", e.g. a scanner holding it), so the DMG is made below.
+build || { sleep 30; build; }
 
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 archive="devkit_${version}_aarch64.app.tar.gz"
 cp "$bundle/macos/devkit.app.tar.gz" "$out/$archive"
 cp "$bundle/macos/devkit.app.tar.gz.sig" "$out/$archive.sig"
-cp "$bundle/dmg/devkit_${version}_aarch64.dmg" "$out/"
+# makehybrid writes the image without mounting it; UDZO compresses it.
+stage="$(mktemp -d)"
+cp -R "$bundle/macos/devkit.app" "$stage/"
+ln -s /Applications "$stage/Applications"
+hdiutil makehybrid -hfs -default-volume-name devkit -o "$stage.dmg" "$stage" >/dev/null
+hdiutil convert "$stage.dmg" -format UDZO -o "$out/devkit_${version}_aarch64.dmg" >/dev/null
+rm -rf "$stage" "$stage.dmg"
 
 jq -n --arg version "$version" \
   --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
