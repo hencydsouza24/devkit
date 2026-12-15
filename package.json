@@ -45,6 +45,7 @@
     "drizzle-orm": "^0.45.4",
     "jsonrepair": "^3.15.0",
     "lossless-json": "^4.3.4",
+    "lucide-react": "^1.91.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "vanilla-jsoneditor": "^3.13.1",

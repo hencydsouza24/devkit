@@ -1,3 +1,4 @@
+import { PanelLeftClose, PanelLeftOpen, SlidersHorizontal } from "lucide-react";
 import { formatShortcut, isMacPlatform } from "@/lib/shortcuts/shortcuts";
 import { categories, type Category } from "@/ui/category";
 import type { Tool } from "../tool-registry";
@@ -25,36 +26,6 @@ function toolMonogram(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) return `${words[0][0] ?? ""}${words[1][0] ?? ""}`.toUpperCase();
   return name.slice(0, 2).toUpperCase();
-}
-
-function SidebarIcon({ collapsed }: { collapsed: boolean }) {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <rect x="2" y="2.5" width="12" height="11" rx="2" />
-      <path d="M6 2.5v11" />
-      {collapsed ? <path d="M9.5 6.5 11 8l-1.5 1.5" /> : <path d="M11 6.5 9.5 8 11 9.5" />}
-    </svg>
-  );
-}
-
-function SlidersIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
-      <path d="M2 5h6M12 5h2M2 11h2M8 11h6" />
-      <circle cx="10" cy="5" r="2" />
-      <circle cx="6" cy="11" r="2" />
-    </svg>
-  );
 }
 
 export function Rail({
@@ -95,7 +66,7 @@ export function Rail({
             onClick={onToggleCollapse}
             className="inline-flex size-8 items-center justify-center rounded-control text-rail-muted transition-colors duration-100 hover:bg-rail-hover hover:text-ink"
           >
-            <SidebarIcon collapsed={collapsed} />
+            {collapsed ? <PanelLeftOpen aria-hidden size={16} /> : <PanelLeftClose aria-hidden size={16} />}
           </button>
         ) : null}
       </div>
@@ -180,7 +151,7 @@ export function Rail({
               settings.id === activeId ? "bg-accent font-bold text-accent-fg" : "hover:bg-rail-hover"
             }`}
           >
-            <SlidersIcon />
+            <SlidersHorizontal aria-hidden size={16} />
             {collapsed ? null : settings.name}
           </button>
         </div>

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { Tabs } from "@base-ui/react/tabs";
 import {
   useId,
@@ -169,15 +170,7 @@ export function TabStrip({
                     }}
                     className="inline-flex size-5 shrink-0 items-center justify-center rounded-control text-ink-muted hover:bg-rule/50 hover:text-ink"
                   >
-                    <svg
-                      viewBox="0 0 12 12"
-                      className="size-3"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    >
-                      <path d="m2.5 2.5 7 7m0-7-7 7" />
-                    </svg>
+                    <X aria-hidden size={12} />
                   </span>
                 </Tabs.Tab>
               </div>

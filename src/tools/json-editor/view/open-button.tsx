@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
 import { baseName } from "@/tools/json-editor/file-actions";
 import { Button } from "@/ui/atoms/button/button";
@@ -33,16 +34,7 @@ export function OpenButton({ recentFiles, disabled, onOpen, onOpenRecent }: Open
             />
           }
         >
-          <svg
-            aria-hidden
-            viewBox="0 0 12 12"
-            className="size-3"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-          >
-            <path d="m2.5 4.5 3.5 3.5 3.5-3.5" />
-          </svg>
+          <ChevronDown aria-hidden size={12} />
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Positioner align="start" sideOffset={4}>

@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 
@@ -31,16 +32,7 @@ export function SegmentedControl<T extends string>({
             keepMounted
             className="w-0 overflow-hidden transition-[width] duration-100 data-[checked]:w-3"
           >
-            <svg
-              aria-hidden
-              viewBox="0 0 12 12"
-              className="size-3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M2.5 6.5 5 9l4.5-5.5" />
-            </svg>
+            <Check aria-hidden size={12} strokeWidth={2.5} />
           </Radio.Indicator>
           {option.label}
         </Radio.Root>
