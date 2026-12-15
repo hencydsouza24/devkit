@@ -1,3 +1,4 @@
+import { CircleDot, CircleMinus, CirclePlus } from "lucide-react";
 import { Button } from "@/ui/atoms/button/button";
 
 export interface DiffSummaryProps {
@@ -8,11 +9,11 @@ export interface DiffSummaryProps {
   onNext(): void;
 }
 
-// Shape carries the kind, as in the editor highlights: solid, dashed, double.
+// Icon shape carries the kind as well as colour: plus, minus, dot.
 const KINDS = [
-  { key: "added", label: "added", mark: "bg-ok-fill", text: "text-ok" },
-  { key: "removed", label: "removed", mark: "border-2 border-dashed border-error", text: "text-error" },
-  { key: "changed", label: "changed", mark: "border-2 border-double border-warn", text: "text-warn" },
+  { key: "added", label: "added", Icon: CirclePlus, text: "text-ok" },
+  { key: "removed", label: "removed", Icon: CircleMinus, text: "text-error" },
+  { key: "changed", label: "changed", Icon: CircleDot, text: "text-warn" },
 ] as const;
 
 export function DiffSummary({ counts, approximate, position, onPrevious, onNext }: DiffSummaryProps) {
@@ -24,9 +25,9 @@ export function DiffSummary({ counts, approximate, position, onPrevious, onNext 
       ) : (
         <>
           <ul className="flex items-center gap-3 font-mono text-xs">
-            {KINDS.map(({ key, label, mark, text }) => (
+            {KINDS.map(({ key, label, Icon, text }) => (
               <li key={key} className={`inline-flex items-center gap-2 ${text}`}>
-                <span aria-hidden className={`size-2.5 rounded-full ${mark}`} />
+                <Icon aria-hidden size={14} />
                 {counts[key]} {label}
               </li>
             ))}
