@@ -8,6 +8,9 @@ use std::process::{Command, ExitCode};
 
 const PREFIX: &str = "com.devkit.job.";
 
+/// The longest a scheduled run may take.
+const LIMIT: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);
+
 fn xml(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -159,6 +162,12 @@ pub fn run_headless(id: &str, identifier: &str) -> ExitCode {
             if let Ok(mut file) = log.lock() {
                 let _ = std::io::Write::write_all(&mut *file, format!("{line}\n").as_bytes());
             }
+        });
+        // Nobody is watching to press Stop, so a tool that hangs is stopped for them.
+        let cancel = events.cancel.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(LIMIT);
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         });
         run_and_record(&runner, id, &events)
     });

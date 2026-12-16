@@ -484,6 +484,16 @@ impl Runner {
         if let Some(bad) = manifest.units.iter().find(|u| !valid_unit(&u.name)) {
             return Err(failed(format!("refusing the unsafe name {:?}", bad.name)));
         }
+        match self.exec(&side, Op::Test, None, snapshot, false, ev) {
+            Ok(_) => {}
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => {
+                return Err(failed(format!(
+                    "cannot reach {}: {error}",
+                    side.connection.name
+                )));
+            }
+        }
         for (done, unit) in manifest.units.iter().enumerate() {
             (ev.log)(&format!("restoring {}", unit.name));
             if side.recipe.has(Op::Prepare)
@@ -1306,6 +1316,174 @@ ops:
         held.lock().unwrap();
         assert!(matches!(f.runner.run_job(&j.id, &ev()), Err(Error::Busy)));
         assert!(!f.root.join("dst/users").exists());
+    }
+
+    /// The real thing: launchd starts the devkit binary, which reads the Keychain and copies data.
+    /// Needs `cargo build` first.
+    #[test]
+    #[ignore]
+    fn live_scheduled_job_runs_from_launchd() {
+        use crate::databases::commands::SERVICE;
+        use crate::databases::secrets::Keychain;
+        let f = fx("launchd", COPY);
+        let dir = f.root.join("launchd-state");
+        let (a, b) = (
+            Mongod::start(&f.root.join("a")),
+            Mongod::start(&f.root.join("b")),
+        );
+        a.eval("db.getSiblingDB('shop').t.insertMany([{n:1},{n:2}])");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("settings.json"),
+            format!(
+                r#"{{"root":"{}"}}"#,
+                f.root.join("launchd-snapshots").display()
+            ),
+        )
+        .unwrap();
+        let store = Store::open(&dir, Arc::new(Keychain::new(SERVICE))).unwrap();
+        let conn = |tag, uri: &str| {
+            store
+                .save_connection(
+                    None,
+                    "live test",
+                    "mongodb",
+                    tag,
+                    [("uri".to_string(), uri.to_string())].into(),
+                )
+                .unwrap()
+                .id
+        };
+        let (source, target) = (
+            conn(Tag::Dev, &a.uri),
+            conn(
+                Tag::Local,
+                &format!("{}/?serverSelectionTimeoutMS=4000", b.uri),
+            ),
+        );
+        let j = store
+            .save_job(Job {
+                id: String::new(),
+                name: "devkit live test, safe to ignore".into(),
+                source: source.clone(),
+                selection: Selection::Names(vec!["shop".into()]),
+                destination: Some(target.clone()),
+                drop: true,
+                schedule: None,
+                keep: 2,
+                confirmation: None,
+            })
+            .unwrap();
+        store.confirm_job(&j.id).unwrap();
+
+        // Copied out of the repo: launchd may not read a binary under ~/Desktop without a privacy prompt.
+        let exe = f.root.join("devkit");
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/devkit"),
+            &exe,
+        )
+        .expect("run cargo build first");
+        let label = format!("com.devkit.livetest.{}", j.id);
+        let plist = f.root.join(format!("{label}.plist"));
+        fs::write(&plist, format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array><string>{}</string><string>run-job</string><string>{}</string></array>
+<key>StandardErrorPath</key><string>/private/tmp/claude-502/s/715956592890/scratchpad/sched-err.txt</string>
+<key>StandardOutPath</key><string>/private/tmp/claude-502/s/715956592890/scratchpad/sched-err.txt</string>
+<key>EnvironmentVariables</key><dict><key>DEVKIT_DATABASES_DIR</key><string>{}</string></dict>
+</dict></plist>"#,
+            exe.display(), j.id, dir.display()
+        )).unwrap();
+        let uid = String::from_utf8(
+            Command::new("/usr/bin/id")
+                .arg("-u")
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .unwrap();
+        let service = format!("gui/{}/{label}", uid.trim());
+        let launchctl = |args: &[&str]| Command::new("/bin/launchctl").args(args).output().unwrap();
+        launchctl(&[
+            "bootstrap",
+            &format!("gui/{}", uid.trim()),
+            plist.to_str().unwrap(),
+        ]);
+        let last = dir.join("runs").join(format!("{}.last.json", j.id));
+        let run = || {
+            let _ = fs::remove_file(&last);
+            launchctl(&["kickstart", &service]);
+            for _ in 0..25 {
+                if let Ok(text) = fs::read_to_string(&last)
+                    && text.ends_with('}')
+                {
+                    return text;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            let log = fs::read_to_string(dir.join("runs").join(format!("{}.log", j.id)))
+                .unwrap_or_default();
+            let ps = Command::new("/bin/ps")
+                .args(["-axo", "pid,etime,command"])
+                .output()
+                .unwrap();
+            let ps: Vec<String> = String::from_utf8_lossy(&ps.stdout)
+                .lines()
+                .filter(|l| {
+                    l.contains("run-job")
+                        || l.contains("mongosh")
+                        || l.contains("mongodump")
+                        || l.contains("security")
+                })
+                .map(String::from)
+                .collect();
+            format!(
+                "no result. log:\n{log}\nps:\n{}\nlaunchctl:\n{}",
+                ps.join("\n"),
+                String::from_utf8_lossy(&launchctl(&["print", &service]).stdout)
+            )
+        };
+        let good = run();
+        let copied = b.eval("db.getSiblingDB('shop').t.countDocuments({})").1;
+        drop(b);
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let bad = run();
+        // Clean up before asserting, so a failure does not leave an agent or secrets behind.
+        launchctl(&["bootout", &service]);
+        store.delete_job(&j.id).unwrap();
+        store.delete_connection(&source).unwrap();
+        store.delete_connection(&target).unwrap();
+        assert!(good.contains(r#""ok":true"#), "{good}");
+        assert_eq!(copied, "2");
+        assert!(bad.contains(r#""ok":false"#), "{bad}");
+    }
+
+    #[test]
+    fn an_unreachable_target_fails_before_the_restore_tool_starts() {
+        // Some restore tools wait forever for a server, so reachability is checked first.
+        let f = fx("unreachable", COPY);
+        let snap = f
+            .runner
+            .backup(&f.source, &Selection::All, None, &ev())
+            .unwrap();
+        fs::remove_dir_all(f.root.join("dst")).unwrap();
+        let started = Arc::new(Mutex::new(Vec::new()));
+        let seen = started.clone();
+        let events = Events::new(move |line| seen.lock().unwrap().push(line.to_string()));
+        let error = f
+            .runner
+            .restore(&snap.path, &f.target, false, &events)
+            .unwrap_err();
+        assert!(error.to_string().contains("cannot reach"), "{error}");
+        assert!(
+            !started
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|l| l.starts_with("restoring"))
+        );
     }
 
     #[test]
