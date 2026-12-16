@@ -1,3 +1,5 @@
+mod engines;
+
 /// Menu item ids. Each one is also the event the frontend listens for.
 #[cfg(target_os = "macos")]
 const CHECK_FOR_UPDATES: &str = "check-for-updates";
@@ -69,7 +71,16 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         // persisted-scope must be registered after fs
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_persisted_scope::init());
+        .plugin(tauri_plugin_persisted_scope::init())
+        .manage(engines::Jobs::default())
+        .invoke_handler(tauri::generate_handler![
+            engines::engine_status,
+            engines::engine_install,
+            engines::engine_remove,
+            engines::engine_asset,
+            engines::engine_run,
+            engines::engine_cancel,
+        ]);
 
     #[cfg(target_os = "macos")]
     let builder = builder
