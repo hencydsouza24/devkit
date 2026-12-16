@@ -1,6 +1,8 @@
 //! Back up, restore and copy databases described by recipe files.
 #![allow(dead_code)] // until the commands land
 mod recipe;
+mod secrets;
+mod store;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
