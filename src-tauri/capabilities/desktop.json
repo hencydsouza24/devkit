@@ -20,6 +20,7 @@
     "fs:allow-read-file",
     "fs:allow-write-file",
     "fs:allow-stat",
+    "fs:allow-read-dir",
     "core:window:allow-destroy",
     "core:window:allow-close",
     "core:window:allow-set-theme",

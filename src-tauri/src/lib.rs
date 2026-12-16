@@ -80,12 +80,15 @@ pub fn run() {
             engines::engine_asset,
             engines::engine_run,
             engines::engine_cancel,
+            engines::engine_save,
+            engines::engine_read,
         ]);
 
     #[cfg(target_os = "macos")]
     let builder = builder
         .setup(|app| {
             use tauri::Manager;
+            engines::clear_cache(app.handle());
             let menu = build_macos_menu(app.handle())?;
             app.set_menu(menu)?;
             // The window starts hidden and the frontend shows it after its first render.

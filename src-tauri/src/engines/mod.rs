@@ -182,6 +182,48 @@ pub async fn engine_run(
     .await
 }
 
+/// Resolves `path` and refuses anything outside devkit's own conversion output.
+fn cached(app: &AppHandle, path: &std::path::Path) -> Result<PathBuf, Error> {
+    let cache = app.path().app_cache_dir();
+    let root = cache
+        .map_err(|e| Error::Failed(e.to_string()))?
+        .join("convert")
+        .canonicalize()?;
+    let resolved = path.canonicalize()?;
+    if !resolved.starts_with(root) {
+        return Err(Error::Failed("not a converted file".into()));
+    }
+    Ok(resolved)
+}
+
+#[tauri::command]
+pub async fn engine_save(app: AppHandle, from: PathBuf, to: PathBuf) -> Result<(), Error> {
+    let from = cached(&app, &from)?;
+    if !app.fs_scope().is_allowed(&to) {
+        return Err(Error::Failed(
+            "devkit was not given access to that location".into(),
+        ));
+    }
+    blocking(move || {
+        std::fs::copy(from, to)?;
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn engine_read(app: AppHandle, path: PathBuf) -> Result<Response, Error> {
+    let path = cached(&app, &path)?;
+    blocking(move || Ok(Response::new(std::fs::read(path)?))).await
+}
+
+/// Results from the previous session were either saved or abandoned.
+pub fn clear_cache(app: &AppHandle) {
+    if let Ok(cache) = app.path().app_cache_dir() {
+        let _ = std::fs::remove_dir_all(cache.join("convert"));
+    }
+}
+
 #[tauri::command]
 pub fn engine_cancel(jobs: State<'_, Jobs>, id: String) {
     jobs.cancel(&id);
