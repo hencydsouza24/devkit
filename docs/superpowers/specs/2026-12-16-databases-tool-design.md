@@ -1,6 +1,6 @@
 # Databases tool: design
 
-Date: 2026-12-16. Status: draft for approval.
+Date: 2026-12-16. Status: approved 2026-12-16.
 
 ## Why
 
@@ -67,7 +67,7 @@ A copy job is always backup to a snapshot, then restore from that snapshot. Ther
 - **Confirmations are bound to the connection's resolved values**, secrets included (stored as a keyed hash). Editing a target's host or URI invalidates them even if its name and tag are unchanged.
 - **Copies are same-name only** in the first version. No `app_dev` to `app` mapping.
 - **Verify** fails the backup if a selected unit is missing or its artifact is empty. Count differences against the live source are warnings, since the source changes during a dump. Without `list` or `verify` the snapshot is marked "not verified".
-- **Open, for Hency:** what a scheduled drop-first job does when its pattern matches a unit that did not exist when the job was confirmed.
+- **New matches of a pattern are synced and reported** (Hency's decision). A scheduled drop-first job includes units that match its pattern but did not exist when it was confirmed, and its notification lists them. Accepted risk: a local-only database with a matching name is overwritten.
 
 ## Scheduling
 
