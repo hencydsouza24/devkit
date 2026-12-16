@@ -87,6 +87,14 @@ fn failed(message: impl Into<String>) -> Error {
     Error::Failed(message.into())
 }
 
+struct Unlock(std::fs::File);
+
+impl Drop for Unlock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -132,6 +140,74 @@ pub fn read_manifest(snapshot: &Path) -> Result<Manifest, Error> {
     let bytes = std::fs::read(snapshot.join(MANIFEST))
         .map_err(|_| failed("that folder is not a devkit snapshot"))?;
     serde_json::from_slice(&bytes).map_err(|e| failed(format!("unreadable snapshot: {e}")))
+}
+
+/// Copies a folder of existing dumps into the backups folder and gives it a manifest.
+pub fn import(runner: &Runner, from: &Path, recipe: &str) -> Result<PathBuf, Error> {
+    let definition = runner.store.recipe(recipe)?;
+    let (prefix, suffix) = definition.artifact.split_once("{{unit}}").ok_or_else(|| {
+        failed("this recipe's artifact has no {{unit}}, so folders cannot be imported")
+    })?;
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let file_name = entry.file_name().to_string_lossy().into_owned();
+        if file_name.starts_with('.') || file_name == MANIFEST {
+            continue;
+        }
+        let name = file_name
+            .strip_prefix(prefix)
+            .and_then(|n| n.strip_suffix(suffix))
+            .filter(|n| valid_unit(n))
+            .map(str::to_string);
+        if let Some(name) = name {
+            found.push((name, entry.path()));
+        }
+    }
+    // mongodump-style folders have one directory per database, next to stray log files.
+    if found.iter().any(|(_, path)| path.is_dir()) {
+        found.retain(|(_, path)| path.is_dir());
+    }
+    if found.is_empty() {
+        return Err(failed(
+            "nothing in that folder looks like a backup for this recipe",
+        ));
+    }
+    found.sort();
+    let created = now();
+    let label = from
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "import".into());
+    let path = runner.root.join(format!("imported-{created}"));
+    let partial = path.with_extension("partial");
+    std::fs::create_dir_all(&partial)?;
+    let mut units = Vec::new();
+    for (name, source) in found {
+        let status = Command::new("/bin/cp")
+            .arg("-R")
+            .arg(&source)
+            .arg(&partial)
+            .status()?;
+        if !status.success() {
+            return Err(failed(format!("could not copy {}", source.display())));
+        }
+        units.push(Unit {
+            bytes: size_of(&source)?,
+            name,
+        });
+    }
+    let manifest = Manifest {
+        recipe: recipe.to_string(),
+        source_name: label,
+        job: None,
+        created,
+        units,
+        verified: false,
+    };
+    write_json(&partial.join(MANIFEST), &manifest)?;
+    std::fs::rename(&partial, &path)?;
+    Ok(path)
 }
 
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Error> {
@@ -430,6 +506,9 @@ impl Runner {
         if lock.try_lock().is_err() {
             return Err(Error::Busy);
         }
+        // Unlocked explicitly: closing alone is not enough while a child forked on another
+        // thread still holds a copy of the descriptor on its way to exec.
+        let _lock = Unlock(lock);
         if job.destination.is_some()
             && job.confirmation.as_deref() != Some(self.store.fingerprint(&job)?.as_str())
         {
@@ -882,6 +961,21 @@ ops:
             b.eval("db.getSiblingDB('ZZ9_YY8').menu.countDocuments({})")
                 .1,
             "1"
+        );
+    }
+
+    #[test]
+    fn an_existing_folder_can_be_imported_as_a_snapshot() {
+        let f = fx("import", COPY);
+        let snap = import(&f.runner, &f.root.join("src"), "files").unwrap();
+        assert!(
+            f.root.join("src/users").exists(),
+            "the original stays where it was"
+        );
+        f.runner.restore(&snap, &f.target, false, &ev()).unwrap();
+        assert_eq!(
+            fs::read_to_string(f.root.join("dst/users")).unwrap(),
+            "alice"
         );
     }
 

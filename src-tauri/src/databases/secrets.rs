@@ -1,7 +1,9 @@
 use super::Error;
+#[cfg(test)]
 use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
+#[cfg(test)]
 use std::sync::Mutex;
 
 pub trait Vault: Send + Sync {

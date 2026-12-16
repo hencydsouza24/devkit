@@ -74,6 +74,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_persisted_scope::init())
         .manage(engines::Jobs::default())
+        .manage(databases::commands::Running::default())
         .invoke_handler(tauri::generate_handler![
             engines::engine_status,
             engines::engine_install,
@@ -86,6 +87,31 @@ pub fn run() {
             engines::engine_vectorize,
             engines::engine_unzip,
             engines::engine_sequence,
+            databases::commands::db_recipes,
+            databases::commands::db_save_recipe,
+            databases::commands::db_delete_recipe,
+            databases::commands::db_approve_recipe,
+            databases::commands::db_import_recipe,
+            databases::commands::db_export_recipe,
+            databases::commands::db_connections,
+            databases::commands::db_save_connection,
+            databases::commands::db_delete_connection,
+            databases::commands::db_test_connection,
+            databases::commands::db_list_units,
+            databases::commands::db_jobs,
+            databases::commands::db_save_job,
+            databases::commands::db_delete_job,
+            databases::commands::db_confirm_job,
+            databases::commands::db_run_job,
+            databases::commands::db_backup,
+            databases::commands::db_restore,
+            databases::commands::db_cancel,
+            databases::commands::db_snapshots,
+            databases::commands::db_delete_snapshot,
+            databases::commands::db_reveal,
+            databases::commands::db_import_snapshot,
+            databases::commands::db_root,
+            databases::commands::db_pick_root,
         ]);
 
     #[cfg(target_os = "macos")]
@@ -123,6 +149,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = _event {
                 use tauri::Manager;
                 _app.state::<engines::Jobs>().shutdown();
+                _app.state::<databases::commands::Running>().shutdown();
             }
         });
 }
