@@ -64,6 +64,7 @@ pub struct Resolved {
 pub const BUNDLED: &[(&str, &str)] = &[
     ("mongodb", include_str!("recipes/mongodb.yaml")),
     ("postgresql", include_str!("recipes/postgresql.yaml")),
+    ("mysql", include_str!("recipes/mysql.yaml")),
     ("sqlite", include_str!("recipes/sqlite.yaml")),
 ];
 

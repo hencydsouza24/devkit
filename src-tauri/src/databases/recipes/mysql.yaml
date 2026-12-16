@@ -1,0 +1,27 @@
+name: MySQL
+tools:
+  - { bin: mysql, install: brew install mysql-client }
+  - { bin: mysqldump, install: brew install mysql-client }
+fields:
+  - { key: host, label: Host, default: 127.0.0.1 }
+  - { key: port, label: Port, default: "3306" }
+  - { key: user, label: User, default: root }
+  - { key: password, label: Password, secret: true }
+artifact: "{{unit}}.sql"
+# A dump recreates its tables, so a restore always replaces tables with the same names.
+always_replaces: true
+ops:
+  test:
+    run: [mysql, "--host={{host}}", "--port={{port}}", "--user={{user}}", --execute=select 1]
+    env: { MYSQL_PWD: "{{password}}" }
+  list:
+    run: [mysql, "--host={{host}}", "--port={{port}}", "--user={{user}}", --skip-column-names, --batch, "--execute=select schema_name from information_schema.schemata where schema_name not in ('mysql', 'sys', 'information_schema', 'performance_schema') order by 1"]
+    env: { MYSQL_PWD: "{{password}}" }
+  backup:
+    run: [mysqldump, "--host={{host}}", "--port={{port}}", "--user={{user}}", --single-transaction, --routines, --triggers, --add-drop-table, --no-tablespaces, --databases, "{{unit}}"]
+    env: { MYSQL_PWD: "{{password}}" }
+    stdout: "{{artifact}}"
+  restore:
+    run: [mysql, "--host={{host}}", "--port={{port}}", "--user={{user}}"]
+    env: { MYSQL_PWD: "{{password}}" }
+    stdin: "{{artifact}}"

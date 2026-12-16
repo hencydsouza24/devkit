@@ -1178,6 +1178,123 @@ ops:
         assert_eq!(b.sql("fresh one", "select x from t"), "7");
     }
 
+    struct Mysql {
+        id: String,
+        bin: PathBuf,
+    }
+
+    impl Mysql {
+        /// A throwaway container, plus wrapper scripts that run its client tools.
+        fn start(root: &Path, name: &str) -> Self {
+            let docker = find_tool("docker").unwrap();
+            let out = Command::new(&docker)
+                .args([
+                    "run",
+                    "-d",
+                    "--rm",
+                    "-e",
+                    "MYSQL_ROOT_PASSWORD=pw",
+                    "mysql:8.4",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let server = Self {
+                id: String::from_utf8_lossy(&out.stdout).trim().into(),
+                bin: root.join(name),
+            };
+            fs::create_dir_all(&server.bin).unwrap();
+            for tool in ["mysql", "mysqldump"] {
+                use std::os::unix::fs::PermissionsExt;
+                let path = server.bin.join(tool);
+                fs::write(
+                    &path,
+                    format!(
+                        "#!/bin/sh\nexec {} exec -i -e MYSQL_PWD=\"$MYSQL_PWD\" {} {tool} \"$@\"\n",
+                        docker.display(),
+                        server.id
+                    ),
+                )
+                .unwrap();
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            for _ in 0..90 {
+                if server.try_sql("select 1").0 {
+                    return server;
+                }
+                std::thread::sleep(std::time::Duration::from_secs(1));
+            }
+            panic!("mysql did not start");
+        }
+
+        fn try_sql(&self, q: &str) -> (bool, String) {
+            let out = Command::new(self.bin.join("mysql"))
+                .env("MYSQL_PWD", "pw")
+                .args(["--protocol=tcp", "-uroot", "-N", "-B", "-e", q])
+                .output()
+                .unwrap();
+            (
+                out.status.success(),
+                String::from_utf8_lossy(&out.stdout).trim().into(),
+            )
+        }
+
+        fn connect(&self, f: &Fx, id: &str, tag: Tag) -> String {
+            // The bundled recipe, with its two tools pointed at this container's wrappers.
+            let yaml = include_str!("recipes/mysql.yaml")
+                .replace(
+                    "run: [mysql,",
+                    &format!("run: [{}/mysql,", self.bin.display()),
+                )
+                .replace(
+                    "run: [mysqldump,",
+                    &format!("run: [{}/mysqldump,", self.bin.display()),
+                );
+            f.runner.store.save_recipe(id, &yaml).unwrap();
+            f.runner.store.approve_recipe(id).unwrap();
+            connection(
+                f,
+                id,
+                tag,
+                &[
+                    ("host", "127.0.0.1"),
+                    ("port", "3306"),
+                    ("user", "root"),
+                    ("password", "pw"),
+                ],
+            )
+        }
+    }
+
+    impl Drop for Mysql {
+        fn drop(&mut self) {
+            let _ = Command::new(find_tool("docker").unwrap())
+                .args(["rm", "-f", &self.id])
+                .output();
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn live_mysql_round_trip() {
+        let f = fx("mysql", COPY);
+        let server = Mysql::start(&f.root, "bin");
+        server.try_sql("create database shop; create table shop.t(x int); insert into shop.t values (1),(2),(3)");
+        let id = server.connect(&f, "mysqltest", Tag::Local);
+        let snap = f
+            .runner
+            .backup(&id, &Selection::Names(vec!["shop".into()]), None, &ev())
+            .unwrap();
+        server.try_sql("insert into shop.t values (99); create table shop.mine(y int)");
+        f.runner.restore(&snap.path, &id, true, &ev()).unwrap();
+        assert_eq!(server.try_sql("select count(*) from shop.t").1, "3");
+        assert_eq!(server.try_sql("select count(*) from shop.mine").1, "0");
+    }
+
     #[test]
     fn cancel_kills_the_child() {
         let f = fx(
