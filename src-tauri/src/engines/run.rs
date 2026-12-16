@@ -11,6 +11,17 @@ use std::time::Duration;
 pub struct Jobs(Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>);
 
 impl Jobs {
+    /// Kills every running engine and waits briefly for them to go, so none outlives the app.
+    pub fn shutdown(&self) {
+        self.map()
+            .values()
+            .for_each(|flag| flag.store(true, Ordering::Relaxed));
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        while !self.map().is_empty() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     fn map(&self) -> MutexGuard<'_, HashMap<String, Arc<AtomicBool>>> {
         self.0
             .lock()
@@ -18,9 +29,11 @@ impl Jobs {
     }
 
     pub fn cancel(&self, id: &str) {
-        if let Some(flag) = self.map().get(id) {
-            flag.store(true, Ordering::Relaxed);
-        }
+        // Created if missing: a cancel can reach us before the job it is for has registered.
+        self.map()
+            .entry(id.to_string())
+            .or_default()
+            .store(true, Ordering::Relaxed);
     }
 }
 
@@ -122,8 +135,7 @@ pub fn execute(
     argv: &[String],
     on_line: impl Fn(String) + Send + 'static,
 ) -> Result<String, Error> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    jobs.map().insert(id.to_string(), cancelled.clone());
+    let cancelled = jobs.map().entry(id.to_string()).or_default().clone();
     let result = supervise(&cancelled, program, argv, on_line);
     jobs.map().remove(id);
     result
@@ -135,6 +147,9 @@ fn supervise(
     argv: &[String],
     on_line: impl Fn(String) + Send + 'static,
 ) -> Result<String, Error> {
+    if cancelled.load(Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
     let mut child = Command::new(program)
         .args(argv)
         .stdin(Stdio::null())
@@ -308,6 +323,35 @@ mod tests {
             assert!(check_output_name(bad).is_err(), "{bad}");
         }
         assert!(check_output_name("a b (1).mp3").is_ok());
+    }
+
+    #[test]
+    fn a_cancel_that_arrives_before_the_job_starts_still_stops_it() {
+        let jobs = Jobs::default();
+        jobs.cancel("early");
+        let result = execute(
+            &jobs,
+            "early",
+            Path::new("/bin/sleep"),
+            &args(&["3"]),
+            |_| {},
+        );
+        assert!(matches!(result, Err(Error::Cancelled)));
+    }
+
+    #[test]
+    fn shutdown_waits_for_running_children_to_die() {
+        let jobs = Jobs::default();
+        let other = jobs.clone();
+        let job = std::thread::spawn(move || {
+            execute(&other, "q", Path::new("/bin/sleep"), &args(&["5"]), |_| {})
+        });
+        std::thread::sleep(Duration::from_millis(400));
+        let started = std::time::Instant::now();
+        jobs.shutdown();
+        assert!(jobs.map().is_empty());
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(matches!(job.join().unwrap(), Err(Error::Cancelled)));
     }
 
     #[test]

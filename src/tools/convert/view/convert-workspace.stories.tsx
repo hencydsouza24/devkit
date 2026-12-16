@@ -125,3 +125,26 @@ export const OffersTheOtherConverter = meta.story({
     await expect(await canvas.findByRole("button", { name: "Save" })).toBeVisible();
   },
 });
+
+export const OneUnreadableFile = meta.story({
+  args: (() => {
+    const args = setup(["/demo/first.bmp"], ok);
+    args.queue.getState().clear("all");
+    return {
+      ...args,
+      services: {
+        ...args.services,
+        pickFiles: async () => ["/demo/locked.bmp", "/demo/holiday.bmp"],
+        nameFor: async (path: string) => {
+          if (path.includes("locked")) throw new Error("permission denied");
+          return "holiday.bmp";
+        },
+      },
+    };
+  })(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: /Drop files here/ }));
+    await expect(await canvas.findByText("holiday.bmp")).toBeVisible();
+    await expect(await canvas.findByText(/locked\.bmp: permission denied/)).toBeVisible();
+  },
+});

@@ -40,9 +40,20 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 async function intake(queue: Queue, services: ConvertServices, paths: string[]) {
   const zips = paths.filter((path) => extensionOf(path) === "zip");
   const files = paths.filter((path) => !zips.includes(path));
-  const names = new Map(await Promise.all(files.map(async (path) => [path, await services.nameFor(path)] as const)));
-  queue.getState().add(files, (path) => names.get(path) ?? path);
-  for (const zip of zips) queue.getState().addArchive(zip, await services.openZip(zip));
+  const failures: string[] = [];
+  const failed = (path: string, reason: unknown) => failures.push(`${path.slice(path.lastIndexOf("/") + 1)}: ${message(reason)}`);
+  const names = new Map<string, string>();
+  await Promise.all(files.map((path) => services.nameFor(path).then((name) => names.set(path, name), (reason: unknown) => failed(path, reason))));
+  const readable = files.filter((path) => names.has(path));
+  queue.getState().add(readable, (path) => names.get(path) ?? path);
+  for (const zip of zips) {
+    try {
+      queue.getState().addArchive(zip, await services.openZip(zip));
+    } catch (reason) {
+      failed(zip, reason);
+    }
+  }
+  if (failures.length > 0) throw new Error(failures.join("\n"));
 }
 
 export interface ConvertWorkspaceProps {
