@@ -9,6 +9,8 @@ export interface Settings {
   colorSpace?: "srgb" | "gray" | "cmyk";
   transparency?: boolean;
   singleSize?: boolean;
+  /** Write each frame of an animation as its own file. */
+  frames?: boolean;
   vectorize?: "bw" | "poster" | "photo";
   optimizeSvg?: boolean;
   audioBitrate?: number;

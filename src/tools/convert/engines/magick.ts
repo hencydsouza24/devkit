@@ -23,7 +23,13 @@ export function magickEngine(template: () => string): Engine {
           worker.postMessage({ wasm, bytes, target: job.target, settings: job.settings } satisfies MagickRequest, [wasm]);
         });
         if ("error" in result) throw new Error(result.error);
-        return [{ name: outputName(template(), job.name, job.target, new Date()), bytes: result.bytes }];
+        const name = outputName(template(), job.name, job.target, new Date());
+        if (result.files.length === 1) return [{ name, bytes: result.files[0] }];
+        const dot = name.lastIndexOf(".");
+        return result.files.map((bytes, i) => ({
+          name: `${name.slice(0, dot)}-${String(i + 1).padStart(3, "0")}${name.slice(dot)}`,
+          bytes,
+        }));
       } finally {
         worker.terminate();
       }

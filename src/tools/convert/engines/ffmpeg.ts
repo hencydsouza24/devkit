@@ -35,21 +35,17 @@ export function ffmpegEngine(template: () => string): Engine {
   return {
     id: "ffmpeg",
     async convert(job, onProgress, signal) {
-      const probe = await runProgram(
-        "ffprobe",
-        job,
-        "probe",
-        ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "{input}"],
-        signal,
-      );
-      const duration = Number.parseFloat(probe.stdout);
+      const probe = job.sequence
+        ? null
+        : await runProgram("ffprobe", job, "probe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "{input}"], signal);
+      const duration = probe ? Number.parseFloat(probe.stdout) : 0;
       // ALAC is a codec; its file is an .m4a.
       const name = outputName(template(), job.name, job.target === "alac" ? "m4a" : job.target, new Date());
       const result = await runProgram(
         "ffmpeg",
         job,
         name,
-        ffmpegArgs(extensionOf(job.name), job.target, job.settings),
+        ffmpegArgs(job.sequence ? "sequence" : extensionOf(job.name), job.target, job.settings),
         signal,
         (line) => {
           const match = /^out_time_us=(\d+)/.exec(line);

@@ -26,7 +26,7 @@ export const FORMATS: readonly Format[] = [
   ...make("audio", "midi", true, false, "xmf mxmf"),
   ...make("audio", "soundfont", true, true, "sf2 sf3 sfogg dls"),
   ...make("video", "ffmpeg", true, true, "mp4 m4v mkv webm mov f4v 3gp 3g2 mts m2ts ts avi wmv mpg mpeg flv vob mxf ogv ogx gxf h264 divx swf amv asf nut ivf y4m"),
-  ...make("video", "ffmpeg", true, false, "rm rmvb"),
+  ...make("video", "ffmpeg", true, false, "rm rmvb mpd"),
   ...make("document", "pandoc", true, true, "docx md html json rst epub odt docbook ipynb typ opml org fb2 tex man jats"),
   ...make("document", "pandoc", true, false, "rtf csv tsv"),
   ...make("document", "pandoc", false, true, "adoc"),

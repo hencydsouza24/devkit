@@ -75,6 +75,7 @@ export function ffmpegArgs(sourceExt: string, targetExt: string, settings: Setti
   const to = categoryIn(targetExt);
   const args = ["-hide_banner", "-nostdin", "-y", "-nostats", "-progress", "pipe:1"];
   if (["mts", "ts", "flv", "nut"].includes(sourceExt)) args.push("-fflags", "+genpts");
+  if (sourceExt === "sequence") args.push("-f", "image2", "-framerate", String(settings.fps ?? 30));
   args.push("-i", "{input}");
 
   if (settings.metadata === "remove") args.push("-map_metadata", "-1");
@@ -118,9 +119,10 @@ export function ffmpegArgs(sourceExt: string, targetExt: string, settings: Setti
   if (settings.videoBitrate) args.push("-b:v", `${settings.videoBitrate}k`);
   if (settings.fps) args.push("-r", String(settings.fps));
   // Most encoders refuse odd dimensions, which animated images often have.
-  const scale = scaleFilter(settings, from === "image" ? "scale=trunc(iw/2)*2:trunc(ih/2)*2" : null);
+  const scale = scaleFilter(settings, from === "image" || sourceExt === "sequence" ? "scale=trunc(iw/2)*2:trunc(ih/2)*2" : null);
   if (scale) args.push("-vf", scale);
-  if (audioCodec && from !== "image") args.push("-c:a", audioCodec);
+  if (targetExt === "webm" && settings.transparency !== false && sourceExt === "sequence") args.push("-pix_fmt", "yuva420p");
+  if (audioCodec && from !== "image" && sourceExt !== "sequence") args.push("-c:a", audioCodec);
   args.push(...(container.extra ?? []), ...audioOptions, "{output}");
   return args;
 }

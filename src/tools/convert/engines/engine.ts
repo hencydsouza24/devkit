@@ -9,6 +9,8 @@ export interface Job {
   name: string;
   target: string;
   settings: Settings;
+  /** `path` is a numbered frame pattern such as `/dir/%06d.png`. */
+  sequence?: boolean;
 }
 
 export type Output =

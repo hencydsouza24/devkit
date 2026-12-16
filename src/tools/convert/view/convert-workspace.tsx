@@ -9,6 +9,7 @@ import { Notice } from "@/ui/molecules/notice/notice";
 import type { Output } from "../engines/engine";
 import type { Category, Target } from "../logic/routing";
 import { DOWNLOAD_FOR, type ConvertServices, type DownloadId } from "../services";
+import { extensionOf } from "../logic/naming";
 import { engineFor, type Item, type Queue } from "../store/queue";
 
 const CATEGORY = {
@@ -36,6 +37,12 @@ function groupsFor(targets: Target[]): FormatGroup[] {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+async function intake(queue: Queue, services: ConvertServices, paths: string[]) {
+  const zips = paths.filter((path) => extensionOf(path) === "zip");
+  queue.getState().add(paths.filter((path) => !zips.includes(path)));
+  for (const zip of zips) queue.getState().addArchive(zip, await services.openZip(zip));
+}
+
 export interface ConvertWorkspaceProps {
   queue: Queue;
   services: ConvertServices;
@@ -54,7 +61,10 @@ export function ConvertWorkspace({ queue, services, rowActions }: ConvertWorkspa
     onSettled: () => client.invalidateQueries({ queryKey: ["convert", "engines"] }),
   });
 
-  useEffect(() => services.onDrop((paths) => queue.getState().add(paths)), [queue, services]);
+  useEffect(
+    () => services.onDrop((paths) => void intake(queue, services, paths).catch((reason: unknown) => setError(message(reason)))),
+    [queue, services],
+  );
 
   const installed = new Set(status.data?.filter((e) => e.installed).map((e) => e.id));
   const missing = status.data
@@ -71,7 +81,7 @@ export function ConvertWorkspace({ queue, services, rowActions }: ConvertWorkspa
     setError(null);
     work.catch((reason: unknown) => setError(message(reason)));
   };
-  const pick = () => attempt(services.pickFiles().then((paths) => actions.add(paths)));
+  const pick = () => attempt(services.pickFiles().then((paths) => intake(queue, services, paths)));
   const save = (outputs: Output[]) =>
     attempt(outputs.length === 1 ? services.saveOne(outputs[0]) : services.saveToFolder(outputs));
 

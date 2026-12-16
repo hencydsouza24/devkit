@@ -27,6 +27,7 @@ const IMAGE: Field[] = [
   { kind: "choice", key: "colorSpace", label: "Colour space", options: [["Auto", undefined], ["sRGB", "srgb"], ["Gray", "gray"], ["CMYK", "cmyk"]] },
   { kind: "choice", key: "transparency", label: "Transparency", options: onOff },
   { kind: "choice", key: "singleSize", label: "Animation", options: [["Keep", undefined], ["First frame", true]] },
+  { kind: "choice", key: "frames", label: "Individual frames", options: [["Off", undefined], ["One file per frame", true]] },
 ];
 const VECTOR: Field[] = [
   { kind: "choice", key: "vectorize", label: "Detail", options: [["Poster", undefined], ["Black & white", "bw"], ["Photo", "photo"]] },

@@ -1,7 +1,7 @@
 import { ffmpegEngine } from "./engines/ffmpeg";
 import { magickEngine } from "./engines/magick";
 import { pandocEngine } from "./engines/pandoc";
-import { nativeServices } from "./services";
+import { archiveIo, nativeServices } from "./services";
 import { createQueue } from "./store/queue";
 import { ConvertWorkspace } from "./view/convert-workspace";
 import { SettingsDialog } from "./view/settings-dialog";
@@ -11,7 +11,7 @@ const queue = createQueue({
   magick: magickEngine(() => "%name%"),
   ffmpeg: ffmpegEngine(() => "%name%"),
   pandoc: pandocEngine(() => "%name%"),
-});
+}, {}, archiveIo);
 
 export default function ConvertTool() {
   return (

@@ -12,6 +12,7 @@ function services(installed: boolean): ConvertServices {
   let status: EngineStatus[] = (["ffmpeg", "pandoc", "magick"] as const).map((id) => ({ id, installed, sizeBytes: 0 }));
   return {
     pickFiles: async () => ["/demo/holiday.bmp"],
+    openZip: async () => [],
     onDrop: () => () => {},
     engineStatus: async () => status,
     installEngine: async (id) => {

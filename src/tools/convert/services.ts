@@ -4,6 +4,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { readDir, writeFile } from "@tauri-apps/plugin-fs";
 import { zipSync } from "fflate";
 import { isTauri } from "@/lib/native/native";
+import type { ArchiveIo } from "./engines/archive";
 import type { Output } from "./engines/engine";
 import { dedupe } from "./logic/naming";
 import type { EngineId } from "./logic/routing";
@@ -26,6 +27,8 @@ export interface EngineStatus {
 /** Everything the Convert screens need from the outside world. Stories pass fakes. */
 export interface ConvertServices {
   pickFiles(): Promise<string[]>;
+  /** Extracts a zip and returns its files: `name` is the path inside the zip. */
+  openZip(path: string): Promise<{ name: string; path: string }[]>;
   /** Returns an unsubscribe function. */
   onDrop(handler: (paths: string[]) => void): () => void;
   engineStatus(): Promise<EngineStatus[]>;
@@ -42,6 +45,11 @@ async function write(output: Output, to: string) {
   else await invoke("engine_save", { from: output.tempPath, to });
 }
 
+export const archiveIo: ArchiveIo = {
+  read,
+  sequence: (files) => invoke<string>("engine_sequence", { files }),
+};
+
 async function read(output: Output): Promise<Uint8Array> {
   if ("bytes" in output) return output.bytes;
   return new Uint8Array(await invoke<ArrayBuffer>("engine_read", { path: output.tempPath }));
@@ -50,6 +58,10 @@ async function read(output: Output): Promise<Uint8Array> {
 export const nativeServices: ConvertServices = {
   async pickFiles() {
     return (await open({ multiple: true, title: "Choose files to convert" })) ?? [];
+  },
+  async openZip(path) {
+    const { dir, entries } = await invoke<{ dir: string; entries: string[] }>("engine_unzip", { path });
+    return entries.map((name) => ({ name, path: `${dir}/${name}` }));
   },
   onDrop(handler) {
     if (!isTauri()) return () => {};

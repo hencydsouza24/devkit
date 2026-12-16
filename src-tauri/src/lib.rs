@@ -82,6 +82,8 @@ pub fn run() {
             engines::engine_cancel,
             engines::engine_save,
             engines::engine_read,
+            engines::engine_unzip,
+            engines::engine_sequence,
         ]);
 
     #[cfg(target_os = "macos")]

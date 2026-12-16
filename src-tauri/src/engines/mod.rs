@@ -2,6 +2,7 @@
 mod catalog;
 mod install;
 mod run;
+mod unzip;
 
 pub use run::Jobs;
 use serde::{Deserialize, Serialize};
@@ -222,6 +223,56 @@ pub fn clear_cache(app: &AppHandle) {
     if let Ok(cache) = app.path().app_cache_dir() {
         let _ = std::fs::remove_dir_all(cache.join("convert"));
     }
+}
+
+#[derive(Serialize)]
+pub struct Unzipped {
+    dir: PathBuf,
+    entries: Vec<String>,
+}
+
+fn scratch(app: &AppHandle, kind: &str) -> Result<PathBuf, Error> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let cache = app.path().app_cache_dir();
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = cache
+        .map_err(|e| Error::Failed(e.to_string()))?
+        .join("convert")
+        .join(format!("{kind}-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+#[tauri::command]
+pub async fn engine_unzip(app: AppHandle, path: PathBuf) -> Result<Unzipped, Error> {
+    if !app.fs_scope().is_allowed(&path) {
+        return Err(Error::Failed(
+            "devkit was not given access to that file".into(),
+        ));
+    }
+    let dir = scratch(&app, "unzip")?;
+    app.fs_scope()
+        .allow_directory(&dir, true)
+        .map_err(|e| Error::Failed(e.to_string()))?;
+    blocking(move || {
+        let entries = unzip::unpack(&path, &dir)?;
+        Ok(Unzipped { dir, entries })
+    })
+    .await
+}
+
+/// Links extracted frames under numbered names and returns the pattern ffmpeg reads them with.
+#[tauri::command]
+pub async fn engine_sequence(app: AppHandle, files: Vec<PathBuf>) -> Result<PathBuf, Error> {
+    let files = files
+        .iter()
+        .map(|f| cached(&app, f))
+        .collect::<Result<Vec<_>, _>>()?;
+    let dir = scratch(&app, "frames")?;
+    app.fs_scope()
+        .allow_directory(&dir, true)
+        .map_err(|e| Error::Failed(e.to_string()))?;
+    blocking(move || unzip::number(&files, &dir)).await
 }
 
 #[tauri::command]
