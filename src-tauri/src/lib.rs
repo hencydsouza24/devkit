@@ -1,3 +1,4 @@
+mod databases;
 mod engines;
 
 /// Menu item ids. Each one is also the event the frontend listens for.

@@ -1,0 +1,23 @@
+name: MongoDB
+tools:
+  - { bin: mongosh, install: brew install mongosh }
+  - { bin: mongodump, install: brew tap mongodb/brew && brew install mongodb-database-tools }
+  - { bin: mongorestore, install: brew tap mongodb/brew && brew install mongodb-database-tools }
+fields:
+  - { key: uri, label: Connection string, secret: true, default: "mongodb://localhost:27017" }
+artifact: "{{unit}}"
+failure_pattern: '[1-9][0-9]* document\(s\) failed'
+drop: [--drop]
+ops:
+  test:
+    run: [mongosh, --nodb, --quiet, --eval, 'connect(process.env.DEVKIT_URI).adminCommand({ping: 1})']
+    env: { DEVKIT_URI: "{{uri}}" }
+  list:
+    run: [mongosh, --nodb, --quiet, --eval, 'connect(process.env.DEVKIT_URI).adminCommand({listDatabases: 1}).databases.map(d => d.name).filter(n => !["admin","local","config"].includes(n)).forEach(n => print(n))']
+    env: { DEVKIT_URI: "{{uri}}" }
+  backup:
+    run: [mongodump, "--config={{tmp}}/mongo.yaml", "--db={{unit}}", --gzip, "--out={{dir}}"]
+    files: { mongo.yaml: "uri: {{uri|json}}" }
+  restore:
+    run: [mongorestore, "--config={{tmp}}/mongo.yaml", --gzip, "{{drop}}", "--nsInclude={{unit}}.*", "--dir={{dir}}"]
+    files: { mongo.yaml: "uri: {{uri|json}}" }
