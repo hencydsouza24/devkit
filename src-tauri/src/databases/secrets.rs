@@ -18,6 +18,7 @@ pub struct MemoryVault(Mutex<HashMap<String, String>>);
 
 #[cfg(test)]
 impl Vault for MemoryVault {
+    // Deleting is how tests simulate a Keychain item that has gone missing.
     fn get(&self, key: &str) -> Result<String, Error> {
         let map = self.0.lock().unwrap();
         map.get(key)

@@ -258,22 +258,17 @@ pub async fn db_delete_recipe(app: AppHandle, id: String) -> Result<(), Error> {
 pub async fn db_approve_recipe(app: AppHandle, id: String) -> Result<(), Error> {
     blocking(&app, move |app, r| {
         let recipe = r.store.recipe(&id)?;
-        let commands: Vec<String> = recipe
-            .commands()
-            .iter()
-            .map(|(op, argv)| format!("{op:?}: {}", argv.join(" ")))
-            .collect();
         ask(
             &app,
             "Allow this recipe to run commands?",
             format!(
                 "\"{}\" will be able to run these programs on your Mac, with your connection secrets:\n\n{}\n\nOnly allow a recipe you wrote or have read.",
                 recipe.name,
-                commands.join("\n\n")
+                recipe.describe()
             ),
             "Allow",
         )?;
-        r.store.approve_recipe(&id)
+        r.store.approve_recipe_as(&id, &recipe)
     })
     .await
 }
@@ -488,6 +483,7 @@ pub async fn db_confirm_job(app: AppHandle, id: String) -> Result<(), Error> {
                 target.connection.name
             )));
         }
+        let shown = r.store.fingerprint_of(&job, &source, Some(&target))?;
         let what = match &job.selection {
             Selection::All => "every database".to_string(),
             Selection::Names(names) => names.join(", "),
@@ -499,11 +495,13 @@ pub async fn db_confirm_job(app: AppHandle, id: String) -> Result<(), Error> {
             &app,
             "Allow this job to write?",
             format!(
-                "\"{}\" will copy {what}\n\nfrom {}\ninto {} ({:?})\n\n{}",
+                "\"{}\" will copy {what}\n\nfrom {} ({})\ninto {} ({:?}, {})\n\n{}",
                 job.name,
                 source.connection.name,
+                source.endpoint(),
                 target.connection.name,
                 target.connection.tag,
+                target.endpoint(),
                 if job.drop {
                     "What is already there under the same names will be dropped and replaced."
                 } else {
@@ -512,7 +510,7 @@ pub async fn db_confirm_job(app: AppHandle, id: String) -> Result<(), Error> {
             ),
             "Allow",
         )?;
-        r.store.confirm_job(&id)
+        r.store.confirm_job_as(&id, &shown)
     })
     .await
 }
@@ -587,10 +585,11 @@ pub async fn db_restore(
             &app,
             "Restore?",
             format!(
-                "This writes {} into {} ({:?}).\n\n{}",
+                "This writes {} into {} ({:?}, {}).\n\n{}",
                 names.join(", "),
                 side.connection.name,
                 side.connection.tag,
+                side.endpoint(),
                 if drop {
                     "What is already there under the same names will be dropped and replaced."
                 } else {
@@ -599,7 +598,7 @@ pub async fn db_restore(
             ),
             "Restore",
         )?;
-        r.restore(&path, &target, drop, ev)
+        r.restore_to(&path, &side, drop, ev)
     })
     .await
 }

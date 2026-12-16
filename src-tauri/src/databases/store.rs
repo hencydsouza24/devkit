@@ -93,6 +93,30 @@ pub fn valid_id(id: &str) -> bool {
 
 const FINGERPRINT_KEY: &str = "fingerprint-key";
 
+impl Resolved {
+    /// Where this connection points, for confirmation dialogs. Never includes credentials.
+    pub fn endpoint(&self) -> String {
+        let mut parts = Vec::new();
+        for field in &self.recipe.fields {
+            let value = self.fields.get(&field.key).map_or("", String::as_str);
+            if !field.secret {
+                if !value.is_empty() {
+                    parts.push(format!("{} {value}", field.key));
+                }
+            } else if let Some((_, rest)) = value.split_once("://") {
+                let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
+                parts.push(
+                    host.split(['/', '?'])
+                        .next()
+                        .unwrap_or_default()
+                        .to_string(),
+                );
+            }
+        }
+        parts.join(", ")
+    }
+}
+
 impl Store {
     pub fn open(dir: &Path, vault: Arc<dyn Vault>) -> Result<Self, Error> {
         std::fs::create_dir_all(dir.join("recipes"))?;
@@ -141,6 +165,7 @@ impl Store {
         }
         let definition = self.recipe(recipe)?;
         let mut all = self.connections()?;
+        let creating = id.is_none();
         let id = match id {
             Some(id) if all.iter().any(|c| c.id == id) => id.to_string(),
             Some(id) => return Err(invalid(format!("no connection {id}"))),
@@ -151,9 +176,13 @@ impl Store {
             let value = fields.get(&field.key);
             if !field.secret {
                 plain.insert(field.key.clone(), value.cloned().unwrap_or_default());
-            } else if let Some(value) = value.filter(|v| !v.is_empty()) {
-                // An empty secret means "keep what is saved": the webview never receives it.
-                self.vault.set(&format!("{id}:{}", field.key), value)?;
+            } else {
+                // On an edit, empty means "keep what is saved": the webview never receives it.
+                // A new connection stores even an empty secret, so a missing item is always a fault.
+                let value = value.map_or("", String::as_str);
+                if !value.is_empty() || creating {
+                    self.vault.set(&format!("{id}:{}", field.key), value)?;
+                }
             }
         }
         let connection = Connection {
@@ -207,7 +236,12 @@ impl Store {
             let value = self
                 .vault
                 .get(&format!("{id}:{}", field.key))
-                .unwrap_or_default();
+                .map_err(|e| {
+                    Error::Failed(format!(
+                        "could not read the saved {} for {}: {e}",
+                        field.label, connection.name
+                    ))
+                })?;
             if !value.is_empty() {
                 secrets.push(value.clone());
             }
@@ -267,11 +301,16 @@ impl Store {
         Ok(job)
     }
 
+    #[cfg(test)]
     pub fn confirm_job(&self, id: &str) -> Result<(), Error> {
-        let fingerprint = self.fingerprint(&self.job(id)?)?;
+        self.confirm_job_as(id, &self.fingerprint(&self.job(id)?)?)
+    }
+
+    /// Records agreement to `fingerprint`, which must have been computed from what was shown.
+    pub fn confirm_job_as(&self, id: &str, fingerprint: &str) -> Result<(), Error> {
         let mut all = self.jobs()?;
         for job in all.iter_mut().filter(|j| j.id == id) {
-            job.confirmation = Some(fingerprint.clone());
+            job.confirmation = Some(fingerprint.to_string());
         }
         self.write("jobs.json", &all)
     }
@@ -285,6 +324,21 @@ impl Store {
     /// Identifies what a person agreed to when they confirmed a job that writes somewhere.
     /// Keyed, because it covers secrets and is stored in plain JSON.
     pub fn fingerprint(&self, job: &Job) -> Result<String, Error> {
+        let source = self.resolve(&job.source)?;
+        let target = job
+            .destination
+            .as_deref()
+            .map(|id| self.resolve(id))
+            .transpose()?;
+        self.fingerprint_of(job, &source, target.as_ref())
+    }
+
+    pub fn fingerprint_of(
+        &self,
+        job: &Job,
+        source: &Resolved,
+        target: Option<&Resolved>,
+    ) -> Result<String, Error> {
         use sha2::Digest;
         let key = match self.vault.get(FINGERPRINT_KEY) {
             Ok(key) => key,
@@ -294,18 +348,11 @@ impl Store {
                 key
             }
         };
-        let side = |id: &str| -> Result<serde_json::Value, Error> {
-            let r = self.resolve(id)?;
-            Ok(serde_json::json!([
-                id,
-                r.connection.tag,
-                r.fields,
-                r.recipe.hash()
-            ]))
+        let side = |r: &Resolved| {
+            serde_json::json!([r.connection.id, r.connection.tag, r.fields, r.recipe.hash()])
         };
-        let target = job.destination.as_deref().map(side).transpose()?;
         let material =
-            serde_json::json!([key, side(&job.source)?, target, job.selection, job.drop]);
+            serde_json::json!([key, side(source), target.map(side), job.selection, job.drop]);
         Ok(sha2::Sha256::digest(material.to_string().as_bytes())
             .iter()
             .map(|b| format!("{b:02x}"))
@@ -369,24 +416,34 @@ impl Store {
     }
 
     // Approvals live in the vault: a file the webview's plugins might reach must not grant execution.
+    #[cfg(test)]
     pub fn approve_recipe(&self, id: &str) -> Result<(), Error> {
         self.vault
             .set(&format!("approved:{id}"), &self.recipe(id)?.hash())
     }
 
+    pub fn approve_recipe_as(&self, id: &str, recipe: &Recipe) -> Result<(), Error> {
+        self.vault.set(&format!("approved:{id}"), &recipe.hash())
+    }
+
     pub fn is_approved(&self, id: &str) -> Result<bool, Error> {
-        if BUNDLED.iter().any(|(b, _)| *b == id) {
-            return Ok(true);
+        Ok(self.allows(id, &self.recipe(id)?))
+    }
+
+    /// Whether this exact recipe text may run. Callers pass the copy they are about to execute.
+    pub fn allows(&self, id: &str, recipe: &Recipe) -> bool {
+        let hash = recipe.hash();
+        match BUNDLED.iter().find(|(b, _)| *b == id) {
+            Some((_, yaml)) => recipe.source() == *yaml,
+            None => self.vault.get(&format!("approved:{id}")).ok() == Some(hash),
         }
-        let hash = self.recipe(id)?.hash();
-        Ok(self.vault.get(&format!("approved:{id}")).ok() == Some(hash))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::databases::secrets::MemoryVault;
+    use crate::databases::secrets::{MemoryVault, Vault};
     use std::sync::Arc;
 
     struct Fixture {
@@ -516,6 +573,67 @@ mod tests {
         let mut other = job;
         other.selection = Selection::Pattern("^a".into());
         assert_ne!(before, store.fingerprint(&other).unwrap());
+    }
+
+    #[test]
+    fn a_saved_secret_that_cannot_be_read_is_an_error() {
+        let fx = Fixture::new("unreadable");
+        let store = fx.open();
+        let job = seeded(&store);
+        fx.vault.delete(&format!("{}:uri", job.source)).unwrap();
+        assert!(store.resolve(&job.source).is_err());
+    }
+
+    #[test]
+    fn confirming_applies_to_what_was_shown_not_what_exists_after_the_click() {
+        let fx = Fixture::new("shown");
+        let store = fx.open();
+        let job = seeded(&store);
+        let shown = store.fingerprint(&job).unwrap();
+        store
+            .save_job(Job {
+                selection: Selection::Pattern(".".into()),
+                ..job.clone()
+            })
+            .unwrap();
+        store.confirm_job_as(&job.id, &shown).unwrap();
+        let now = store.job(&job.id).unwrap();
+        assert_ne!(now.confirmation, Some(store.fingerprint(&now).unwrap()));
+    }
+
+    #[test]
+    fn endpoint_shows_the_host_and_not_the_password() {
+        let fx = Fixture::new("endpoint");
+        let store = fx.open();
+        let c = store
+            .save_connection(
+                None,
+                "x",
+                "mongodb",
+                Tag::Local,
+                fields("mongodb://admin:hunter2@db.example:27017/?authSource=a"),
+            )
+            .unwrap();
+        assert_eq!(store.resolve(&c.id).unwrap().endpoint(), "db.example:27017");
+        let c = store
+            .save_connection(
+                None,
+                "y",
+                "postgresql",
+                Tag::Local,
+                [
+                    ("host", "10.0.0.5"),
+                    ("port", "5432"),
+                    ("password", "hunter2"),
+                ]
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .into(),
+            )
+            .unwrap();
+        assert_eq!(
+            store.resolve(&c.id).unwrap().endpoint(),
+            "host 10.0.0.5, port 5432"
+        );
     }
 
     #[test]

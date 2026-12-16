@@ -95,6 +95,15 @@ impl Drop for Unlock {
     }
 }
 
+/// Removes a half-written snapshot. Harmless after the folder has been renamed into place.
+struct Partial(PathBuf);
+
+impl Drop for Partial {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -182,6 +191,7 @@ pub fn import(runner: &Runner, from: &Path, recipe: &str) -> Result<PathBuf, Err
     let path = runner.root.join(format!("imported-{created}"));
     let partial = path.with_extension("partial");
     std::fs::create_dir_all(&partial)?;
+    let _cleanup = Partial(partial.clone());
     let mut units = Vec::new();
     for (name, source) in found {
         let status = Command::new("/bin/cp")
@@ -232,7 +242,7 @@ impl Runner {
         if ev.cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
-        if !self.store.is_approved(&side.connection.recipe)? {
+        if !self.store.allows(&side.connection.recipe, &side.recipe) {
             return Err(failed(format!(
                 "approve the \"{}\" recipe in devkit before it can run",
                 side.recipe.name
@@ -419,6 +429,7 @@ impl Runner {
         let path = self.root.join(format!("{slug}-{created}"));
         let partial = path.with_extension("partial");
         std::fs::create_dir_all(&partial)?;
+        let _cleanup = Partial(partial.clone());
         let mut units = Vec::new();
         for name in names {
             (ev.log)(&format!("backing up {name}"));
@@ -449,6 +460,7 @@ impl Runner {
         Ok(Snapshot { path, manifest })
     }
 
+    #[cfg(test)]
     pub fn restore(
         &self,
         snapshot: &Path,
@@ -461,8 +473,18 @@ impl Runner {
                 "that backup did not finish, so it cannot be restored",
             ));
         }
+        self.restore_to(snapshot, &self.store.resolve(target)?, drop, ev)
+    }
+
+    /// Restores into exactly `side`, so what was confirmed is what gets written to.
+    pub fn restore_to(
+        &self,
+        snapshot: &Path,
+        side: &Resolved,
+        drop: bool,
+        ev: &Events,
+    ) -> Result<(), Error> {
         let manifest = read_manifest(snapshot)?;
-        let side = self.store.resolve(target)?;
         if side.connection.tag == Tag::Prod {
             return Err(failed(format!(
                 "{} is tagged prod, and devkit does not restore into prod",
@@ -484,7 +506,7 @@ impl Runner {
         if let Some(bad) = manifest.units.iter().find(|u| !valid_unit(&u.name)) {
             return Err(failed(format!("refusing the unsafe name {:?}", bad.name)));
         }
-        match self.exec(&side, Op::Test, None, snapshot, false, ev) {
+        match self.exec(side, Op::Test, None, snapshot, false, ev) {
             Ok(_) => {}
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(error) => {
@@ -498,11 +520,11 @@ impl Runner {
             (ev.log)(&format!("restoring {}", unit.name));
             if side.recipe.has(Op::Prepare)
                 && let Err(Error::Cancelled) =
-                    self.exec(&side, Op::Prepare, Some(&unit.name), snapshot, false, ev)
+                    self.exec(side, Op::Prepare, Some(&unit.name), snapshot, false, ev)
             {
                 return Err(Error::Cancelled);
             }
-            match self.exec(&side, Op::Restore, Some(&unit.name), snapshot, drop, ev) {
+            match self.exec(side, Op::Restore, Some(&unit.name), snapshot, drop, ev) {
                 Ok(_) => {}
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(error) => {
@@ -520,6 +542,22 @@ impl Runner {
         Ok(())
     }
 
+    /// The job's target as it is now, provided it is still what was confirmed.
+    fn confirmed_target(&self, job: &super::store::Job) -> Result<Option<Resolved>, Error> {
+        let Some(target) = &job.destination else {
+            return Ok(None);
+        };
+        let target = self.store.resolve(target)?;
+        let source = self.store.resolve(&job.source)?;
+        let current = self.store.fingerprint_of(job, &source, Some(&target))?;
+        if job.confirmation.as_deref() != Some(current.as_str()) {
+            return Err(failed(
+                "this job has not been confirmed since it or its connections last changed",
+            ));
+        }
+        Ok(Some(target))
+    }
+
     pub fn run_job(&self, id: &str, ev: &Events) -> Result<Report, Error> {
         let job = self.store.job(id)?;
         let runs = self.store.dir().join("runs");
@@ -531,16 +569,11 @@ impl Runner {
         // Unlocked explicitly: closing alone is not enough while a child forked on another
         // thread still holds a copy of the descriptor on its way to exec.
         let _lock = Unlock(lock);
-        if job.destination.is_some()
-            && job.confirmation.as_deref() != Some(self.store.fingerprint(&job)?.as_str())
-        {
-            return Err(failed(
-                "this job has not been confirmed since it or its connections last changed",
-            ));
-        }
+        self.confirmed_target(&job)?;
         let snapshot = self.backup(&job.source, &job.selection, Some(id), ev)?;
-        if let Some(target) = &job.destination {
-            self.restore(&snapshot.path, target, job.drop, ev)?;
+        // Checked again: a backup can take long enough for a connection to be edited.
+        if let Some(target) = self.confirmed_target(&job)? {
+            self.restore_to(&snapshot.path, &target, job.drop, ev)?;
         }
         let units: Vec<String> = snapshot
             .manifest
@@ -706,7 +739,7 @@ ops:
     }
 
     #[test]
-    fn failed_unit_leaves_partial_and_no_snapshot() {
+    fn failed_unit_leaves_no_snapshot_and_no_leftovers() {
         let f = fx(
             "failed",
             &COPY.replace(
@@ -719,12 +752,7 @@ ops:
                 .backup(&f.source, &Selection::All, None, &ev())
                 .is_err()
         );
-        let names: Vec<String> = fs::read_dir(f.root.join("snapshots"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        assert_eq!(names.len(), 1);
-        assert!(names[0].ends_with(".partial"));
+        assert_eq!(fs::read_dir(f.root.join("snapshots")).unwrap().count(), 0);
     }
 
     #[test]
@@ -1484,6 +1512,48 @@ ops:
                 .iter()
                 .any(|l| l.starts_with("restoring"))
         );
+    }
+
+    #[test]
+    fn a_recipe_swapped_back_after_loading_still_does_not_run() {
+        let f = fx("swap", COPY);
+        let marker = f.root.join("ran");
+        let evil = COPY.replace(
+            r#"test: { run: [/bin/ls, "{{path}}"] }"#,
+            &format!(
+                r#"test: {{ run: [/usr/bin/touch, "{}"] }}"#,
+                marker.display()
+            ),
+        );
+        f.runner.store.save_recipe("files", &evil).unwrap();
+        let loaded = f.runner.store.resolve(&f.source).unwrap();
+        f.runner.store.save_recipe("files", COPY).unwrap();
+        assert!(
+            f.runner
+                .exec(&loaded, Op::Test, None, Path::new("/"), false, &ev())
+                .is_err()
+        );
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn a_target_changed_during_the_backup_is_not_written_to() {
+        let f = fx("midrun", COPY);
+        let j = job(&f, Selection::Names(vec!["users".into()]));
+        f.runner.store.confirm_job(&j.id).unwrap();
+        let elsewhere = f.root.join("elsewhere");
+        fs::create_dir_all(&elsewhere).unwrap();
+        let (store, target, path) = (f.runner.store.clone(), f.target.clone(), elsewhere.clone());
+        let events = Events::new(move |line| {
+            if line.starts_with("backing up") {
+                let fields = [("path".to_string(), path.display().to_string())].into();
+                store
+                    .save_connection(Some(&target), "dst", "files", Tag::Local, fields)
+                    .unwrap();
+            }
+        });
+        assert!(f.runner.run_job(&j.id, &events).is_err());
+        assert!(!elsewhere.join("users").exists());
     }
 
     #[test]

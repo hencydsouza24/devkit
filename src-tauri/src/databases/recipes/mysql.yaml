@@ -22,6 +22,7 @@ ops:
     env: { MYSQL_PWD: "{{password}}" }
     stdout: "{{artifact}}"
   restore:
-    run: [mysql, "--host={{host}}", "--port={{port}}", "--user={{user}}"]
+    # --binary-mode turns off client commands, so a dump cannot run `\!` shell escapes.
+    run: [mysql, "--host={{host}}", "--port={{port}}", "--user={{user}}", --binary-mode]
     env: { MYSQL_PWD: "{{password}}" }
     stdin: "{{artifact}}"

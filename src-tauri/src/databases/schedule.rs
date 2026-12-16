@@ -47,10 +47,11 @@ fn sync_agents(
     jobs: &[Job],
     dir: &Path,
     exe: &Path,
-    launchctl: &dyn Fn(&str, &Path),
+    launchctl: &dyn Fn(&str, &Path) -> bool,
 ) -> Result<(), Error> {
     std::fs::create_dir_all(dir)?;
     let mut wanted = Vec::new();
+    let mut refused = Vec::new();
     for job in jobs {
         let Some(schedule) = &job.schedule else {
             continue;
@@ -63,7 +64,11 @@ fn sync_agents(
         if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {
             launchctl("bootout", &path);
             std::fs::write(&path, content)?;
-            launchctl("bootstrap", &path);
+            if !launchctl("bootstrap", &path) {
+                // Without the file, the next sync sees a difference and tries again.
+                std::fs::remove_file(&path)?;
+                refused.push(job.name.clone());
+            }
         }
         wanted.push(path);
     }
@@ -78,12 +83,18 @@ fn sync_agents(
             std::fs::remove_file(&path)?;
         }
     }
+    if !refused.is_empty() {
+        return Err(Error::Failed(format!(
+            "macOS did not accept the schedule for {}. It will not run on its own.",
+            refused.join(", ")
+        )));
+    }
     Ok(())
 }
 
-fn launchctl(verb: &str, plist: &Path) {
+fn launchctl(verb: &str, plist: &Path) -> bool {
     let Ok(out) = Command::new("/usr/bin/id").arg("-u").output() else {
-        return;
+        return false;
     };
     let domain = format!("gui/{}", String::from_utf8_lossy(&out.stdout).trim());
     let mut command = Command::new("/bin/launchctl");
@@ -91,7 +102,7 @@ fn launchctl(verb: &str, plist: &Path) {
         ("bootout", Some(label)) => command.arg(verb).arg(format!("{domain}/{label}")),
         _ => command.arg(verb).arg(&domain).arg(plist),
     };
-    let _ = command.output();
+    command.output().is_ok_and(|out| out.status.success())
 }
 
 /// Called on app start and whenever a job is saved or deleted.
@@ -230,6 +241,7 @@ mod tests {
                 "{verb} {}",
                 path.file_name().unwrap().to_string_lossy()
             ));
+            true
         })
         .unwrap();
         calls.into_inner()
@@ -285,6 +297,18 @@ mod tests {
         );
         assert!(!dir.0.join("com.devkit.job.abc.plist").exists());
         assert!(dir.0.join("com.other.app.plist").exists());
+    }
+
+    #[test]
+    fn a_schedule_launchd_refused_is_reported_and_retried_next_time() {
+        let dir = Dir::new("refused");
+        let jobs = [job("abc", TEN_PM)];
+        let result = sync_agents(&jobs, &dir.0, Path::new("/a/devkit"), &|verb, _| {
+            verb != "bootstrap"
+        });
+        assert!(result.is_err());
+        assert!(!dir.0.join("com.devkit.job.abc.plist").exists());
+        assert_eq!(sync(&dir, &jobs, "/a/devkit").len(), 2);
     }
 
     #[test]

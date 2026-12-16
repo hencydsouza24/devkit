@@ -152,7 +152,14 @@ impl Recipe {
             tmp: "/x".into(),
             drop: true,
         };
-        for op in recipe.ops.keys() {
+        for (op, step) in &recipe.ops {
+            if step
+                .stdout
+                .as_deref()
+                .is_some_and(|path| path != "{{artifact}}")
+            {
+                return Err(invalid("stdout can only be `{{artifact}}`"));
+            }
             recipe.render(*op, &probe)?;
         }
         recipe.artifact_for("x", &probe.fields)?;
@@ -176,11 +183,37 @@ impl Recipe {
     }
 
     /// Every argv template, for showing a person what a recipe will run.
+    #[cfg(test)]
     pub fn commands(&self) -> Vec<(Op, Vec<String>)> {
         self.ops
             .iter()
             .map(|(op, s)| (*op, s.run.clone()))
             .collect()
+    }
+
+    /// Everything a recipe does when it runs, for the approval dialog.
+    pub fn describe(&self) -> String {
+        let mut out = Vec::new();
+        for (op, step) in &self.ops {
+            let mut lines = vec![format!("{op:?}: {}", step.run.join(" "))];
+            for (key, value) in &step.env {
+                lines.push(format!("  env {key}={value}"));
+            }
+            for (name, content) in &step.files {
+                lines.push(format!("  file {name}: {content}"));
+            }
+            if let Some(path) = &step.stdin {
+                lines.push(format!("  input from {path}"));
+            }
+            if let Some(path) = &step.stdout {
+                lines.push(format!("  output to {path}"));
+            }
+            out.push(lines.join("\n"));
+        }
+        if !self.drop.is_empty() {
+            out.push(format!("With \"drop first\": {}", self.drop.join(" ")));
+        }
+        out.join("\n\n")
     }
 
     /// Where a unit's data lives, relative to the snapshot directory.
@@ -358,6 +391,34 @@ ops:
         let mut c = ctx(false);
         c.fields.insert("host".into(), "--eval=evil".into());
         assert!(Recipe::parse(YAML).unwrap().render(Op::Backup, &c).is_err());
+    }
+
+    #[test]
+    fn stdout_cannot_leave_the_snapshot() {
+        for bad in ["/Users/me/.zshrc", "{{dir}}/../escaped", "{{host}}"] {
+            let yaml = YAML.replace(
+                "    env: { PW: \"{{password}}\" }",
+                &format!("    stdout: \"{bad}\""),
+            );
+            assert!(Recipe::parse(&yaml).is_err(), "{bad}");
+        }
+        let fine = YAML.replace(
+            "    env: { PW: \"{{password}}\" }",
+            "    stdout: \"{{artifact}}\"",
+        );
+        Recipe::parse(&fine).unwrap();
+    }
+
+    #[test]
+    fn mysql_restores_without_client_commands() {
+        let recipe = Recipe::parse(include_str!("recipes/mysql.yaml")).unwrap();
+        let restore = recipe
+            .commands()
+            .into_iter()
+            .find(|(op, _)| *op == Op::Restore)
+            .unwrap()
+            .1;
+        assert!(restore.contains(&"--binary-mode".to_string()));
     }
 
     #[test]
