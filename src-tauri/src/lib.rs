@@ -1,6 +1,10 @@
 mod databases;
 mod engines;
 
+pub fn run_job(id: &str) -> std::process::ExitCode {
+    databases::schedule::run_headless(id, "com.hencydsouza.devkit")
+}
+
 /// Menu item ids. Each one is also the event the frontend listens for.
 #[cfg(target_os = "macos")]
 const CHECK_FOR_UPDATES: &str = "check-for-updates";
@@ -119,6 +123,7 @@ pub fn run() {
         .setup(|app| {
             use tauri::Manager;
             engines::clear_cache(app.handle());
+            databases::commands::sync_schedules(app.handle());
             let menu = build_macos_menu(app.handle())?;
             app.set_menu(menu)?;
             // The window starts hidden and the frontend shows it after its first render.

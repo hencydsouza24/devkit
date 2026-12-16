@@ -1,8 +1,8 @@
 //! Back up, restore and copy databases described by recipe files.
-#![allow(dead_code)] // until scheduling lands
 pub mod commands;
 mod recipe;
 mod runner;
+pub mod schedule;
 mod secrets;
 mod store;
 

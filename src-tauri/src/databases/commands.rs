@@ -96,6 +96,16 @@ pub fn summary(report: &Report) -> String {
     text
 }
 
+/// Points launchd at this copy of devkit, in case it was moved or updated.
+pub fn sync_schedules(app: &AppHandle) {
+    let result = dir(app)
+        .and_then(|dir| open_runner(&dir))
+        .and_then(|r| super::schedule::sync(&r.store.jobs()?));
+    if let Err(error) = result {
+        eprintln!("could not update scheduled jobs: {error}");
+    }
+}
+
 fn dir(app: &AppHandle) -> Result<PathBuf, Error> {
     let data = app.path().app_data_dir();
     Ok(data
@@ -446,12 +456,21 @@ pub async fn db_jobs(app: AppHandle) -> Result<Vec<JobInfo>, Error> {
 
 #[tauri::command]
 pub async fn db_save_job(app: AppHandle, job: Job) -> Result<String, Error> {
-    blocking(&app, move |_, r| Ok(r.store.save_job(job)?.id)).await
+    blocking(&app, move |_, r| {
+        let id = r.store.save_job(job)?.id;
+        super::schedule::sync(&r.store.jobs()?)?;
+        Ok(id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn db_delete_job(app: AppHandle, id: String) -> Result<(), Error> {
-    blocking(&app, move |_, r| r.store.delete_job(&id)).await
+    blocking(&app, move |_, r| {
+        r.store.delete_job(&id)?;
+        super::schedule::sync(&r.store.jobs()?)
+    })
+    .await
 }
 
 #[tauri::command]

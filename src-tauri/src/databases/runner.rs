@@ -1296,6 +1296,19 @@ ops:
     }
 
     #[test]
+    fn second_run_of_a_locked_job_does_not_run() {
+        let f = fx("locked", COPY);
+        let j = job(&f, Selection::All);
+        f.runner.store.confirm_job(&j.id).unwrap();
+        let runs = f.root.join("state/runs");
+        fs::create_dir_all(&runs).unwrap();
+        let held = fs::File::create(runs.join(format!("{}.lock", j.id))).unwrap();
+        held.lock().unwrap();
+        assert!(matches!(f.runner.run_job(&j.id, &ev()), Err(Error::Busy)));
+        assert!(!f.root.join("dst/users").exists());
+    }
+
+    #[test]
     fn cancel_kills_the_child() {
         let f = fx(
             "cancel",
