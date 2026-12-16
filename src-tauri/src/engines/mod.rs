@@ -3,6 +3,7 @@ mod catalog;
 mod install;
 mod run;
 mod unzip;
+mod vectorize;
 
 pub use run::Jobs;
 use serde::{Deserialize, Serialize};
@@ -273,6 +274,28 @@ pub async fn engine_sequence(app: AppHandle, files: Vec<PathBuf>) -> Result<Path
         .allow_directory(&dir, true)
         .map_err(|e| Error::Failed(e.to_string()))?;
     blocking(move || unzip::number(&files, &dir)).await
+}
+
+#[tauri::command]
+pub async fn engine_vectorize(
+    app: AppHandle,
+    path: PathBuf,
+    output_name: String,
+    mode: String,
+    optimize: bool,
+) -> Result<PathBuf, Error> {
+    run::check_output_name(&output_name)?;
+    if !app.fs_scope().is_allowed(&path) {
+        return Err(Error::Failed(
+            "devkit was not given access to that file".into(),
+        ));
+    }
+    let output = scratch(&app, "svg")?.join(output_name);
+    blocking(move || {
+        std::fs::write(&output, vectorize::to_svg(&path, &mode, optimize)?)?;
+        Ok(output)
+    })
+    .await
 }
 
 #[tauri::command]

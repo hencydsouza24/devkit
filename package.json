@@ -51,6 +51,7 @@
     "p-limit": "^7.3.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "spessasynth_core": "4.4.16",
     "vanilla-jsoneditor": "^3.13.1",
     "zustand": "^5.1.0"
   },

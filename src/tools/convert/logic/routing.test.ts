@@ -15,7 +15,7 @@ describe("targetsFor", () => {
     expect(exts("docx")).not.toContain("png");
   });
   it("does not render MIDI to audio, and keeps soundfonts to soundfonts", () => {
-    expect(exts("mid")).toContain("rmi");
+    expect(exts("mid")).toContain("kar");
     expect(exts("mid")).not.toContain("mp3");
     expect(exts("mid")).not.toContain("sf2");
     expect(exts("sf2")).toContain("dls");

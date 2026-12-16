@@ -1,3 +1,4 @@
+import { spessaEngine, vectorizerEngine } from "./engines/code-engines";
 import { ffmpegEngine } from "./engines/ffmpeg";
 import { magickEngine } from "./engines/magick";
 import { pandocEngine } from "./engines/pandoc";
@@ -11,6 +12,9 @@ const queue = createQueue({
   magick: magickEngine(() => "%name%"),
   ffmpeg: ffmpegEngine(() => "%name%"),
   pandoc: pandocEngine(() => "%name%"),
+  vectorizer: vectorizerEngine(() => "%name%"),
+  midi: spessaEngine("midi", () => "%name%"),
+  soundfont: spessaEngine("soundfont", () => "%name%"),
 }, {}, archiveIo);
 
 export default function ConvertTool() {
