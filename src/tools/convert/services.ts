@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { readDir, writeFile } from "@tauri-apps/plugin-fs";
+import { open as openFile, readDir, writeFile } from "@tauri-apps/plugin-fs";
 import { zipSync } from "fflate";
 import { isTauri } from "@/lib/native/native";
 import type { ArchiveIo } from "./engines/archive";
 import type { Output } from "./engines/engine";
+import { correctedName, detectExt, DETECT_BYTES } from "./logic/detect";
 import { dedupe } from "./logic/naming";
+import { useConvertDefaults } from "./store/defaults";
 import type { EngineId } from "./logic/routing";
 
 export type DownloadId = "ffmpeg" | "pandoc" | "magick";
@@ -29,6 +31,8 @@ export interface ConvertServices {
   pickFiles(): Promise<string[]>;
   /** Extracts a zip and returns its files: `name` is the path inside the zip. */
   openZip(path: string): Promise<{ name: string; path: string }[]>;
+  /** The name to treat the file as, which differs from its own when detection is on and finds a wrong extension. */
+  nameFor(path: string): Promise<string>;
   /** Returns an unsubscribe function. */
   onDrop(handler: (paths: string[]) => void): () => void;
   engineStatus(): Promise<EngineStatus[]>;
@@ -62,6 +66,18 @@ export const nativeServices: ConvertServices = {
   async openZip(path) {
     const { dir, entries } = await invoke<{ dir: string; entries: string[] }>("engine_unzip", { path });
     return entries.map((name) => ({ name, path: `${dir}/${name}` }));
+  },
+  async nameFor(path) {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    if (!useConvertDefaults.getState().detect) return name;
+    const file = await openFile(path, { read: true });
+    try {
+      const bytes = new Uint8Array(DETECT_BYTES);
+      const read = (await file.read(bytes)) ?? 0;
+      return correctedName(name, await detectExt(bytes.subarray(0, read)));
+    } finally {
+      await file.close();
+    }
   },
   onDrop(handler) {
     if (!isTauri()) return () => {};

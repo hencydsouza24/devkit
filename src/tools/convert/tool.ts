@@ -6,4 +6,5 @@ export const convertTool: Tool = {
   name: "Convert",
   category: "convert",
   component: lazy(() => import("./index")),
+  settings: lazy(() => import("./view/convert-settings").then((m) => ({ default: m.ConvertSettings }))),
 };

@@ -1,3 +1,4 @@
+import { Suspense, type ComponentType } from "react";
 import { requestUpdateCheck } from "@/lib/updater/updater";
 import { ACCENTS, THEMES, useThemeStore } from "@/lib/theme/theme";
 import { Button } from "@/ui/atoms/button/button";
@@ -8,7 +9,14 @@ const label = (value: string) => value[0].toUpperCase() + value.slice(1);
 const themeOptions = THEMES.map((value) => ({ value, label: label(value) }));
 const accentOptions = ACCENTS.map((value) => ({ value, label: label(value) }));
 
-export function SettingsPage({ onCheckForUpdates = requestUpdateCheck }) {
+export function SettingsPage({
+  onCheckForUpdates = requestUpdateCheck,
+  sections = [],
+}: {
+  onCheckForUpdates?: () => void;
+  /** Sections contributed by tools. */
+  sections?: readonly ComponentType[];
+}) {
   const theme = useThemeStore((state) => state.theme);
   const accent = useThemeStore((state) => state.accent);
   const setTheme = useThemeStore((state) => state.setTheme);
@@ -35,6 +43,11 @@ export function SettingsPage({ onCheckForUpdates = requestUpdateCheck }) {
             />
           </div>
         </section>
+        <Suspense>
+          {sections.map((Section, index) => (
+            <Section key={index} />
+          ))}
+        </Suspense>
         <section aria-labelledby="settings-updates" className="flex flex-col gap-4 border-t border-rule pt-7">
           <h2 id="settings-updates" className="text-lg font-bold">
             Updates

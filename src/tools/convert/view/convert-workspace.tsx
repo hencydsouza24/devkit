@@ -39,7 +39,9 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 
 async function intake(queue: Queue, services: ConvertServices, paths: string[]) {
   const zips = paths.filter((path) => extensionOf(path) === "zip");
-  queue.getState().add(paths.filter((path) => !zips.includes(path)));
+  const files = paths.filter((path) => !zips.includes(path));
+  const names = new Map(await Promise.all(files.map(async (path) => [path, await services.nameFor(path)] as const)));
+  queue.getState().add(files, (path) => names.get(path) ?? path);
   for (const zip of zips) queue.getState().addArchive(zip, await services.openZip(zip));
 }
 
@@ -186,6 +188,24 @@ export function ConvertWorkspace({ queue, services, rowActions }: ConvertWorkspa
                 ) : (
                   <span className="text-xs text-ink-muted">Can’t convert this file type</span>
                 )}
+                {item.status === "failed"
+                  ? item.targets
+                      .find((t) => t.ext === item.target)
+                      ?.engines.filter((engine) => engine !== engineFor(item))
+                      .map((engine) => (
+                        <Button
+                          key={engine}
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            actions.setEngine(item.id, engine);
+                            void actions.convert(item.id);
+                          }}
+                        >
+                          Try with {engine === "magick" ? "ImageMagick" : engine}
+                        </Button>
+                      ))
+                  : null}
                 {rowActions?.(item)}
                 {item.status === "done" ? (
                   <Button size="sm" onClick={() => save(item.outputs)}>Save</Button>

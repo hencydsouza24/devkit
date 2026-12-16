@@ -6,4 +6,6 @@ export interface Tool {
   name: string;
   category: Category;
   component: ComponentType;
+  /** A section this tool adds to the Settings page. */
+  settings?: ComponentType;
 }

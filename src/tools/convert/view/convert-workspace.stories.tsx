@@ -13,6 +13,7 @@ function services(installed: boolean): ConvertServices {
   return {
     pickFiles: async () => ["/demo/holiday.bmp"],
     openZip: async () => [],
+    nameFor: async (path) => path.slice(path.lastIndexOf("/") + 1),
     onDrop: () => () => {},
     engineStatus: async () => status,
     installEngine: async (id) => {
@@ -106,5 +107,21 @@ export const EngineMissing = meta.story({
     await expect(canvas.getByRole("button", { name: "Convert all" })).toBeDisabled();
     await userEvent.click(canvas.getByRole("button", { name: "Download" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Convert all" })).toBeEnabled());
+  },
+});
+
+export const OffersTheOtherConverter = meta.story({
+  args: (() => {
+    const args = setup(["/demo/loop.gif"], {
+      magick: { id: "magick", convert: () => Promise.reject(new Error("too many frames")) },
+      ffmpeg: { id: "ffmpeg", convert: async () => output },
+    });
+    args.queue.getState().setTarget(args.queue.getState().items[0].id, "webp");
+    return args;
+  })(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Convert" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Try with ffmpeg" }));
+    await expect(await canvas.findByRole("button", { name: "Save" })).toBeVisible();
   },
 });
