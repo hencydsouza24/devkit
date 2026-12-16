@@ -1,6 +1,6 @@
 [package]
 name = "devkit"
-version = "0.6.5"
+version = "0.7.0"
 description = "Developer toolkit"
 authors = ["hencydsouza24"]
 edition = "2024"
