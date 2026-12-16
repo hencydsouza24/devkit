@@ -24,12 +24,19 @@ export function outputName(template: string, sourceName: string, targetExt: stri
   return `${stem}.${targetExt}`;
 }
 
+/** How APFS compares names: case and Unicode normalization do not make two files. */
+const key = (name: string) => name.normalize("NFC").toLowerCase();
+
 export function dedupe(name: string, taken: ReadonlySet<string>): string {
-  const used = new Set([...taken].map((entry) => entry.toLowerCase()));
+  const used = new Set([...taken].map(key));
   const ext = extensionOf(name);
   const stem = ext ? name.slice(0, -(ext.length + 1)) : name;
   const tail = ext ? name.slice(stem.length) : "";
   let candidate = name;
-  for (let n = 1; used.has(candidate.toLowerCase()); n++) candidate = `${stem} (${n})${tail}`;
+  for (let n = 1; used.has(key(candidate)); n++) candidate = `${stem} (${n})${tail}`;
   return candidate;
+}
+
+export function isSource(path: string, sources: readonly string[]): boolean {
+  return sources.some((source) => key(source) === key(path));
 }

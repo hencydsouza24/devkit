@@ -85,7 +85,7 @@ export function ConvertWorkspace({ queue, services, rowActions }: ConvertWorkspa
   };
   const pick = () => attempt(services.pickFiles().then((paths) => intake(queue, services, paths)));
   const save = (outputs: Output[]) =>
-    attempt(outputs.length === 1 ? services.saveOne(outputs[0]) : services.saveToFolder(outputs));
+    attempt(outputs.length === 1 ? services.saveOne(outputs[0], items.map((item) => item.path)) : services.saveToFolder(outputs));
 
   if (items.length === 0) {
     return (
@@ -124,7 +124,7 @@ export function ConvertWorkspace({ queue, services, rowActions }: ConvertWorkspa
         {finished.length > 0 ? (
           <>
             <Button size="sm" variant="secondary" onClick={() => attempt(services.saveToFolder(finished))}>Save all</Button>
-            <Button size="sm" variant="secondary" onClick={() => attempt(services.saveZip(finished))}>Save as ZIP</Button>
+            <Button size="sm" variant="secondary" onClick={() => attempt(services.saveZip(finished, items.map((item) => item.path)))}>Save as ZIP</Button>
           </>
         ) : null}
         <span className="ml-auto flex gap-1">

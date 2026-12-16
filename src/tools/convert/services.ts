@@ -7,7 +7,7 @@ import { isTauri } from "@/lib/native/native";
 import type { ArchiveIo } from "./engines/archive";
 import type { Output } from "./engines/engine";
 import { correctedName, detectExt, DETECT_BYTES } from "./logic/detect";
-import { dedupe } from "./logic/naming";
+import { dedupe, isSource } from "./logic/naming";
 import { useConvertDefaults } from "./store/defaults";
 import type { EngineId } from "./logic/routing";
 
@@ -39,10 +39,13 @@ export interface ConvertServices {
   installEngine(id: DownloadId): Promise<void>;
   removeEngine(id: DownloadId): Promise<void>;
   /** Each save resolves to false when the user closes the dialog. */
-  saveOne(output: Output): Promise<boolean>;
+  /** `sources` are the files being converted from; they are never accepted as a destination. */
+  saveOne(output: Output, sources: readonly string[]): Promise<boolean>;
   saveToFolder(outputs: Output[]): Promise<boolean>;
-  saveZip(outputs: Output[]): Promise<boolean>;
+  saveZip(outputs: Output[], sources: readonly string[]): Promise<boolean>;
 }
+
+const ORIGINAL = "That is one of the original files. Pick another name or folder.";
 
 async function write(output: Output, to: string) {
   if ("bytes" in output) await writeFile(to, output.bytes, {});
@@ -89,9 +92,10 @@ export const nativeServices: ConvertServices = {
   engineStatus: () => invoke<EngineStatus[]>("engine_status"),
   installEngine: (id) => invoke("engine_install", { id }),
   removeEngine: (id) => invoke("engine_remove", { id }),
-  async saveOne(output) {
+  async saveOne(output, sources) {
     const to = await save({ defaultPath: output.name });
     if (!to) return false;
+    if (isSource(to, sources)) throw new Error(ORIGINAL);
     await write(output, to);
     return true;
   },
@@ -106,9 +110,10 @@ export const nativeServices: ConvertServices = {
     }
     return true;
   },
-  async saveZip(outputs) {
+  async saveZip(outputs, sources) {
     const to = await save({ defaultPath: "converted.zip" });
     if (!to) return false;
+    if (isSource(to, sources)) throw new Error(ORIGINAL);
     const entries: Record<string, Uint8Array> = {};
     for (const output of outputs) {
       entries[dedupe(output.name, new Set(Object.keys(entries)))] = await read(output);

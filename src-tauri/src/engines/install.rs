@@ -20,6 +20,15 @@ pub fn install_with(
     engine: &Engine,
     fetch: impl Fn(&File, &Path) -> Result<(), Error>,
 ) -> Result<(), Error> {
+    // One install at a time: they share a staging directory, and a second caller for the same
+    // engine should find the first one's work instead of repeating it.
+    static INSTALLING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = INSTALLING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if is_installed(root, engine) {
+        return Ok(());
+    }
     fs::create_dir_all(root)?;
     let staging = root.join(format!(".{}.partial", engine.id));
     let _ = fs::remove_dir_all(&staging);
@@ -70,16 +79,24 @@ fn stage(
     Ok(())
 }
 
+fn curl_args() -> Vec<&'static str> {
+    vec![
+        "-fsSL",
+        "--proto",
+        "=https",
+        "--connect-timeout",
+        "20",
+        "--speed-limit",
+        "1",
+        "--speed-time",
+        "60",
+        "-o",
+    ]
+}
+
 pub fn curl(file: &File, to: &Path) -> Result<(), Error> {
     run(Command::new("/usr/bin/curl")
-        .args([
-            "-fsSL",
-            "--proto",
-            "=https",
-            "--connect-timeout",
-            "20",
-            "-o",
-        ])
+        .args(curl_args())
         .arg(to)
         .arg(file.url))
     .map_err(|error| Error::Download(error.to_string()))
@@ -160,6 +177,32 @@ mod tests {
         let result = install_with(&root, &GOOD, |_, _| Err(Error::Download("offline".into())));
         assert!(matches!(result, Err(Error::Download(_))));
         assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_second_install_waits_for_the_first_instead_of_sharing_its_staging() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let root = temp("race");
+        let fetches = AtomicUsize::new(0);
+        let slow = |file: &File, to: &Path| {
+            fetches.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            write_fake(file, to)
+        };
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| install_with(&root, &GOOD, slow));
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let second = scope.spawn(|| install_with(&root, &GOOD, slow));
+            first.join().unwrap().unwrap();
+            second.join().unwrap().unwrap();
+        });
+        assert_eq!(fetches.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_stalled_download_gives_up() {
+        let args = curl_args().join(" ");
+        assert!(args.contains("--speed-limit 1 --speed-time 60"));
     }
 
     #[test]

@@ -145,6 +145,7 @@ pub async fn engine_run(
     let program = program_path(&app, &job.program)?;
     run::check_output_name(&job.id)?;
     run::check_output_name(&job.output_name)?;
+    run::check_args(&job.program, &job.args)?;
     if !app.fs_scope().is_allowed(&job.input) {
         return Err(Error::Failed(
             "devkit was not given access to that file".into(),

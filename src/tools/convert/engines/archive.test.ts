@@ -69,6 +69,19 @@ describe("archives in the queue", () => {
     expect(jobs).toEqual([expect.objectContaining({ path: "/cache/frames/%06d.png", target: "mp4", sequence: true })]);
   });
 
+  it("orders unpadded frame names by their number", async () => {
+    const seen: string[][] = [];
+    const queue = createQueue(
+      { ffmpeg: { id: "ffmpeg", convert: async () => [{ name: "o.mp4", bytes: new Uint8Array([1]) }] } },
+      {},
+      { read: io.read, sequence: async (paths) => (seen.push(paths), "/cache/frames/%06d.png") },
+    );
+    queue.getState().addArchive("/a/frames.zip", files("1.png", "10.png", "11.png", "2.png"));
+    queue.getState().setTarget(queue.getState().items[0].id, "mp4");
+    await queue.getState().convertAll();
+    expect(seen).toEqual([["/cache/1.png", "/cache/2.png", "/cache/10.png", "/cache/11.png"]]);
+  });
+
   it("adds a DASH zip as its manifest", () => {
     const queue = createQueue({}, {}, io);
     queue.getState().addArchive("/a/stream.zip", files("s.mpd", "1.m4s"));

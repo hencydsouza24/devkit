@@ -41,6 +41,72 @@ pub fn build_argv(program: &str, args: &[String], input: &Path, output: &Path) -
         .collect()
 }
 
+/// The webview supplies the arguments, so only the shapes devkit builds are let through:
+/// known flags, the two placeholders, and values that cannot name a file or load code.
+pub fn check_args(program: &str, args: &[String]) -> Result<(), Error> {
+    let refuse = |arg: &str| Err(Error::Failed(format!("argument not allowed: {arg}")));
+    let plain = |value: &str| {
+        value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_+-.:".contains(c))
+    };
+    if program == "pandoc" {
+        for arg in args {
+            let format = arg
+                .strip_prefix("--from=")
+                .or_else(|| arg.strip_prefix("--to="))
+                .is_some_and(|name| {
+                    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric())
+                });
+            if !format && !["--standalone", "-o", "{input}", "{output}"].contains(&arg.as_str()) {
+                return refuse(arg);
+            }
+        }
+        return Ok(());
+    }
+    let probe = program == "ffprobe";
+    let mut rest = args.iter().map(String::as_str);
+    while let Some(arg) = rest.next() {
+        let ok = match arg {
+            "{input}" => probe,
+            "{output}" => !probe && rest.clone().next().is_none(),
+            "-hide_banner" | "-nostdin" | "-y" | "-nostats" | "-vn" | "-an" | "-shortest" => !probe,
+            "-v" | "-show_entries" | "-of" if probe => {
+                matches!(rest.next(), Some("error" | "format=duration" | "csv=p=0"))
+            }
+            "-progress" if !probe => rest.next() == Some("pipe:1"),
+            "-i" if !probe => matches!(
+                rest.next(),
+                Some("{input}" | "color=c=black:s=1280x720:r=25")
+            ),
+            "-f" if !probe => matches!(
+                rest.next(),
+                Some(
+                    "lavfi" | "image2" | "mp4" | "apng" | "h264" | "ogg" | "avi" | "ipod" | "aiff"
+                )
+            ),
+            "-vf" if !probe => rest.next().is_some_and(|filters| {
+                !filters.contains("movie")
+                    && filters
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "_=:,;[]()*/.".contains(c))
+            }),
+            "-fflags" | "-map_metadata" | "-map" | "-c:v" | "-c:a" | "-preset" | "-pix_fmt"
+            | "-b:v" | "-b:a" | "-r" | "-s" | "-ar" | "-ac" | "-loop" | "-plays"
+            | "-block_size" | "-strict" | "-framerate"
+                if !probe =>
+            {
+                rest.next().is_some_and(plain)
+            }
+            _ => false,
+        };
+        if !ok {
+            return refuse(arg);
+        }
+    }
+    Ok(())
+}
+
 pub fn check_output_name(name: &str) -> Result<(), Error> {
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\0']) {
         return Err(Error::OutputName(name.into()));
@@ -157,6 +223,83 @@ mod tests {
             Path::new("/b"),
         );
         assert_eq!(argv, args(&["--sandbox", "/a.md"]));
+    }
+
+    #[test]
+    fn accepts_the_arguments_devkit_itself_builds() {
+        for ok in [
+            "-hide_banner -nostdin -y -nostats -progress pipe:1 -i {input} -vn -c:a libmp3lame -b:a 192k -ar 48000 -ac 1 {output}",
+            "-hide_banner -nostdin -y -nostats -progress pipe:1 -i {input} -f lavfi -i color=c=black:s=1280x720:r=25 -map 1:v -map 0:a -shortest -c:v libx264 -preset medium -pix_fmt yuv420p -c:a aac {output}",
+            "-hide_banner -nostdin -y -nostats -progress pipe:1 -i {input} -loop 0 -vf fps=10,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse -an {output}",
+            "-hide_banner -nostdin -y -nostats -progress pipe:1 -f image2 -framerate 5 -i {input} -c:v libx264 -r 5 -b:v 900k -vf scale=trunc(iw/2)*2:trunc(ih/2)*2 {output}",
+            "-hide_banner -nostdin -y -nostats -progress pipe:1 -fflags +genpts -i {input} -map_metadata -1 -c:v amv -c:a adpcm_ima_amv -ar 22050 -ac 1 -r 25 -block_size 882 -strict -1 {output}",
+        ] {
+            let list: Vec<String> = ok.split(' ').map(String::from).collect();
+            check_args("ffmpeg", &list).unwrap_or_else(|e| panic!("{ok}: {e}"));
+        }
+        check_args(
+            "ffprobe",
+            &args(&[
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+                "{input}",
+            ]),
+        )
+        .unwrap();
+        check_args(
+            "pandoc",
+            &args(&[
+                "--from=markdown",
+                "--to=docx",
+                "--standalone",
+                "{input}",
+                "-o",
+                "{output}",
+            ]),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn refuses_arguments_that_reach_other_files_or_run_code() {
+        let bad: &[(&str, &[&str])] = &[
+            ("ffmpeg", &["-i", "{input}", "/Users/me/.zshrc"]),
+            ("ffmpeg", &["-i", "{input}", "stolen.txt", "{output}"]),
+            ("ffmpeg", &["-i", "/etc/passwd", "{output}"]),
+            (
+                "ffmpeg",
+                &["-i", "{input}", "-vf", "movie=/etc/passwd", "{output}"],
+            ),
+            ("ffmpeg", &["-i", "{input}", "-f", "tee", "{output}"]),
+            (
+                "ffmpeg",
+                &["-i", "{input}", "-filter_script", "x", "{output}"],
+            ),
+            (
+                "ffmpeg",
+                &["-i", "{input}", "-progress", "/tmp/x", "{output}"],
+            ),
+            ("ffprobe", &["-o", "/tmp/x", "{input}"]),
+            (
+                "pandoc",
+                &["--lua-filter=evil.lua", "{input}", "-o", "{output}"],
+            ),
+            (
+                "pandoc",
+                &["--filter", "/bin/sh", "{input}", "-o", "{output}"],
+            ),
+            ("pandoc", &["{input}", "-o", "/tmp/elsewhere"]),
+        ];
+        for (program, list) in bad {
+            assert!(
+                check_args(program, &args(list)).is_err(),
+                "{program} {list:?}"
+            );
+        }
     }
 
     #[test]

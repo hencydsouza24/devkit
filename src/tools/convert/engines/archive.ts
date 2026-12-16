@@ -32,7 +32,8 @@ export async function convertArchive(
   if (asVideo) {
     const engine = engineFor(files[0]);
     if (!engine) throw new Error("This archive cannot be converted to that format.");
-    const path = await io.sequence(files.map((file) => file.path));
+    const ordered = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const path = await io.sequence(ordered.map((file) => file.path));
     return engine.convert({ ...job, path, sequence: true }, onProgress, signal);
   }
   const entries: Record<string, Uint8Array> = {};
