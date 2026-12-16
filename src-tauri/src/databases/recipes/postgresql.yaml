@@ -1,0 +1,29 @@
+name: PostgreSQL
+tools:
+  - { bin: psql, install: brew install libpq && brew link --force libpq }
+  - { bin: pg_dump, install: brew install libpq && brew link --force libpq }
+  - { bin: pg_restore, install: brew install libpq && brew link --force libpq }
+fields:
+  - { key: host, label: Host, default: localhost }
+  - { key: port, label: Port, default: "5432" }
+  - { key: user, label: User }
+  - { key: password, label: Password, secret: true }
+artifact: "{{unit}}.dump"
+drop: [--clean, --if-exists]
+# Database names go in PGDATABASE: passed with --dbname, a name containing "=" would be read as connection options.
+ops:
+  test:
+    run: [psql, -X, -w, -c, "select 1"]
+    env: { PGHOST: "{{host}}", PGPORT: "{{port}}", PGUSER: "{{user}}", PGPASSWORD: "{{password}}", PGDATABASE: postgres }
+  list:
+    run: [psql, -X, -w, -At, -c, "select datname from pg_database where not datistemplate and datname <> 'postgres' order by 1"]
+    env: { PGHOST: "{{host}}", PGPORT: "{{port}}", PGUSER: "{{user}}", PGPASSWORD: "{{password}}", PGDATABASE: postgres }
+  backup:
+    run: [pg_dump, -w, -Fc, "--file={{artifact}}"]
+    env: { PGHOST: "{{host}}", PGPORT: "{{port}}", PGUSER: "{{user}}", PGPASSWORD: "{{password}}", PGDATABASE: "{{unit}}" }
+  prepare:
+    run: [createdb, -w, --maintenance-db=postgres, --, "{{unit}}"]
+    env: { PGHOST: "{{host}}", PGPORT: "{{port}}", PGUSER: "{{user}}", PGPASSWORD: "{{password}}" }
+  restore:
+    run: [pg_restore, -w, --no-owner, --exit-on-error, "{{drop}}", "--dbname=", "{{artifact}}"]
+    env: { PGHOST: "{{host}}", PGPORT: "{{port}}", PGUSER: "{{user}}", PGPASSWORD: "{{password}}", PGDATABASE: "{{unit}}" }

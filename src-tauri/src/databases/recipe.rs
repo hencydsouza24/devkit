@@ -9,6 +9,8 @@ pub enum Op {
     Test,
     List,
     Backup,
+    /// Runs before each restore and may fail, for example when the database already exists.
+    Prepare,
     Restore,
     Verify,
 }
@@ -56,6 +58,9 @@ pub struct Recipe {
     pub failure_pattern: Option<String>,
     #[serde(default)]
     drop: Vec<String>,
+    /// The restore tool cannot add to existing data, so restoring requires "drop first".
+    #[serde(default)]
+    pub always_replaces: bool,
     ops: BTreeMap<Op, Step>,
     #[serde(skip)]
     source: String,
@@ -205,6 +210,10 @@ impl Recipe {
         let get = |name: &str| match name {
             "unit" => ctx.unit.clone(),
             "dir" => Some(ctx.dir.display().to_string()),
+            "artifact" => {
+                let relative = self.artifact_for(ctx.unit.as_deref()?, &ctx.fields).ok()?;
+                Some(ctx.dir.join(relative).display().to_string())
+            }
             "tmp" => Some(ctx.tmp.display().to_string()),
             key => ctx.fields.get(key).cloned(),
         };

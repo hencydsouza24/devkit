@@ -475,11 +475,23 @@ impl Runner {
                 manifest.recipe, side.connection.name, side.connection.recipe
             )));
         }
+        if side.recipe.always_replaces && !drop {
+            return Err(failed(format!(
+                "restoring {} replaces what is already there, so turn on Drop first",
+                side.recipe.name
+            )));
+        }
         if let Some(bad) = manifest.units.iter().find(|u| !valid_unit(&u.name)) {
             return Err(failed(format!("refusing the unsafe name {:?}", bad.name)));
         }
         for (done, unit) in manifest.units.iter().enumerate() {
             (ev.log)(&format!("restoring {}", unit.name));
+            if side.recipe.has(Op::Prepare)
+                && let Err(Error::Cancelled) =
+                    self.exec(&side, Op::Prepare, Some(&unit.name), snapshot, false, ev)
+            {
+                return Err(Error::Cancelled);
+            }
             match self.exec(&side, Op::Restore, Some(&unit.name), snapshot, drop, ev) {
                 Ok(_) => {}
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
@@ -977,6 +989,193 @@ ops:
             fs::read_to_string(f.root.join("dst/users")).unwrap(),
             "alice"
         );
+    }
+
+    #[test]
+    fn a_recipe_that_always_replaces_needs_drop_first() {
+        let f = fx("replaces", &format!("always_replaces: true\n{COPY}"));
+        let snap = f
+            .runner
+            .backup(&f.source, &Selection::All, None, &ev())
+            .unwrap();
+        assert!(
+            f.runner
+                .restore(&snap.path, &f.target, false, &ev())
+                .is_err()
+        );
+        assert!(!f.root.join("dst/users").exists());
+        f.runner
+            .restore(&snap.path, &f.target, true, &ev())
+            .unwrap();
+    }
+
+    fn connection(f: &Fx, recipe: &str, tag: Tag, fields: &[(&str, &str)]) -> String {
+        let fields = fields
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        f.runner
+            .store
+            .save_connection(None, "c", recipe, tag, fields)
+            .unwrap()
+            .id
+    }
+
+    #[test]
+    #[ignore]
+    fn live_sqlite_round_trip() {
+        let f = fx("sqlite", COPY);
+        let (a, b) = (f.root.join("a"), f.root.join("b"));
+        fs::create_dir_all(&a).unwrap();
+        fs::create_dir_all(&b).unwrap();
+        let sql = |db: PathBuf, q: &str| {
+            let out = Command::new("/usr/bin/sqlite3")
+                .arg(db)
+                .arg(q)
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        sql(
+            a.join("app.db"),
+            "create table t(x); insert into t values (1),(2),(3);",
+        );
+        sql(
+            b.join("app.db"),
+            "create table t(x); insert into t values (9);",
+        );
+        let src = connection(&f, "sqlite", Tag::Dev, &[("folder", a.to_str().unwrap())]);
+        let dst = connection(&f, "sqlite", Tag::Local, &[("folder", b.to_str().unwrap())]);
+        let snap = f.runner.backup(&src, &Selection::All, None, &ev()).unwrap();
+        f.runner.restore(&snap.path, &dst, true, &ev()).unwrap();
+        assert_eq!(sql(b.join("app.db"), "select count(*) from t"), "3");
+    }
+
+    struct Postgres {
+        data: PathBuf,
+        port: String,
+    }
+
+    impl Postgres {
+        fn start(root: &Path, name: &str) -> Self {
+            let data = root.join(name);
+            let port = std::net::TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap()
+                .port()
+                .to_string();
+            let run = |bin: &str, args: &[&str]| {
+                let status = Command::new(find_tool(bin).unwrap())
+                    .args(args)
+                    .env("LC_ALL", "C")
+                    .stdout(Stdio::null())
+                    .status()
+                    .unwrap();
+                assert!(status.success(), "{bin} {args:?}");
+            };
+            let dir = data.to_str().unwrap();
+            run(
+                "initdb",
+                &["-D", dir, "-U", "tester", "-A", "trust", "-E", "UTF8"],
+            );
+            let options = format!("-p {port} -k '' -h 127.0.0.1");
+            run(
+                "pg_ctl",
+                &[
+                    "-D",
+                    dir,
+                    "-o",
+                    &options,
+                    "-l",
+                    &format!("{dir}.log"),
+                    "-w",
+                    "start",
+                ],
+            );
+            Self { data, port }
+        }
+
+        fn sql(&self, db: &str, q: &str) -> String {
+            let out = Command::new(find_tool("psql").unwrap())
+                .args([
+                    "-X",
+                    "-At",
+                    "-h",
+                    "127.0.0.1",
+                    "-p",
+                    &self.port,
+                    "-U",
+                    "tester",
+                    "-d",
+                    db,
+                    "-c",
+                    q,
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        }
+    }
+
+    impl Drop for Postgres {
+        fn drop(&mut self) {
+            let _ = Command::new(find_tool("pg_ctl").unwrap())
+                .arg("-D")
+                .arg(&self.data)
+                .args(["-m", "immediate", "stop"])
+                .stdout(Stdio::null())
+                .status();
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn live_postgresql_round_trip() {
+        let f = fx("postgres", COPY);
+        let (a, b) = (
+            Postgres::start(&f.root, "pga"),
+            Postgres::start(&f.root, "pgb"),
+        );
+        a.sql("postgres", "create database shop");
+        a.sql(
+            "shop",
+            "create table t(x int); insert into t values (1),(2),(3)",
+        );
+        a.sql("postgres", "create database \"fresh one\"");
+        a.sql(
+            "fresh one",
+            "create table t(x int); insert into t values (7)",
+        );
+        b.sql("postgres", "create database shop");
+        b.sql(
+            "shop",
+            "create table t(x int); insert into t values (9); create table mine(y int)",
+        );
+        let conn = |p: &Postgres, tag| {
+            connection(
+                &f,
+                "postgresql",
+                tag,
+                &[("host", "127.0.0.1"), ("port", &p.port), ("user", "tester")],
+            )
+        };
+        let snap = f
+            .runner
+            .backup(&conn(&a, Tag::Dev), &Selection::All, None, &ev())
+            .unwrap();
+        f.runner
+            .restore(&snap.path, &conn(&b, Tag::Local), true, &ev())
+            .unwrap();
+        assert_eq!(b.sql("shop", "select count(*) from t"), "3");
+        assert_eq!(b.sql("shop", "select count(*) from mine"), "0");
+        assert_eq!(b.sql("fresh one", "select x from t"), "7");
     }
 
     #[test]

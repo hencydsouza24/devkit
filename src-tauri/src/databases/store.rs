@@ -61,7 +61,11 @@ pub struct Resolved {
     pub secrets: Vec<String>,
 }
 
-pub const BUNDLED: &[(&str, &str)] = &[("mongodb", include_str!("recipes/mongodb.yaml"))];
+pub const BUNDLED: &[(&str, &str)] = &[
+    ("mongodb", include_str!("recipes/mongodb.yaml")),
+    ("postgresql", include_str!("recipes/postgresql.yaml")),
+    ("sqlite", include_str!("recipes/sqlite.yaml")),
+];
 
 pub struct Store {
     dir: PathBuf,

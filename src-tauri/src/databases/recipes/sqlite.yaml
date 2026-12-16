@@ -1,0 +1,18 @@
+name: SQLite
+tools:
+  - { bin: sqlite3, install: brew install sqlite }
+fields:
+  - { key: folder, label: "Folder with .db or .sqlite files" }
+artifact: "{{unit}}"
+always_replaces: true
+ops:
+  test:
+    run: [/bin/test, -d, "{{folder}}"]
+  list:
+    run: [/usr/bin/find, "{{folder}}", -maxdepth, "1", -type, f, "(", -name, "*.db", -o, -name, "*.sqlite", ")", -execdir, /usr/bin/basename, "{}", ";"]
+  backup:
+    run: [sqlite3, "{{folder}}/{{unit}}", ".backup {{artifact|json}}"]
+  verify:
+    run: [sqlite3, "{{artifact}}", "pragma quick_check"]
+  restore:
+    run: [sqlite3, "{{folder}}/{{unit}}", ".restore {{artifact|json}}"]
