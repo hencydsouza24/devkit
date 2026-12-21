@@ -19,6 +19,17 @@ export function vectorizerEngine(template: () => string): Engine {
   };
 }
 
+export function svgPdfEngine(template: () => string): Engine {
+  return {
+    id: "svgpdf",
+    async convert(job) {
+      const name = outputName(template(), job.name, "pdf", new Date());
+      const tempPath = await invoke<string>("engine_svg_to_pdf", { path: job.path, outputName: name });
+      return [{ name, tempPath }];
+    },
+  };
+}
+
 // shortcut: runs on the main thread after a lazy import; move to a worker if large sound banks freeze the UI.
 export function spessaEngine(id: "midi" | "soundfont", template: () => string): Engine {
   return {

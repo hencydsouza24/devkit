@@ -67,6 +67,7 @@ const ENGINE_LABELS: Record<EngineId, string> = {
   ffmpeg: "ffmpeg",
   pandoc: "pandoc",
   vectorizer: "Vectorizer",
+  svgpdf: "SVG to PDF",
   midi: "MIDI",
   soundfont: "SoundFont",
 };

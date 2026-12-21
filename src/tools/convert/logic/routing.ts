@@ -1,7 +1,7 @@
 import { FORMATS, type Format } from "./formats";
 
 export type Category = "image" | "audio" | "video" | "document" | "archive";
-export type EngineId = "magick" | "ffmpeg" | "pandoc" | "vectorizer" | "midi" | "soundfont";
+export type EngineId = "magick" | "ffmpeg" | "pandoc" | "vectorizer" | "svgpdf" | "midi" | "soundfont";
 
 export interface Target {
   ext: string;
@@ -11,7 +11,7 @@ export interface Target {
 }
 
 const ANIMATED = new Set(["gif", "webp", "apng", "avif", "jxl"]);
-const ORDER: readonly EngineId[] = ["vectorizer", "magick", "ffmpeg", "pandoc", "midi", "soundfont"];
+const ORDER: readonly EngineId[] = ["vectorizer", "svgpdf", "magick", "ffmpeg", "pandoc", "midi", "soundfont"];
 
 export function categoryOf(ext: string): Category | null {
   const name = ext.toLowerCase();

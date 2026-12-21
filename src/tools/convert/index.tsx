@@ -1,4 +1,4 @@
-import { spessaEngine, vectorizerEngine } from "./engines/code-engines";
+import { spessaEngine, svgPdfEngine, vectorizerEngine } from "./engines/code-engines";
 import { ffmpegEngine } from "./engines/ffmpeg";
 import { magickEngine } from "./engines/magick";
 import { pandocEngine } from "./engines/pandoc";
@@ -17,6 +17,7 @@ const queue = createQueue({
   ffmpeg: ffmpegEngine(template),
   pandoc: pandocEngine(template),
   vectorizer: vectorizerEngine(template),
+  svgpdf: svgPdfEngine(template),
   midi: spessaEngine("midi", template),
   soundfont: spessaEngine("soundfont", template),
 }, {

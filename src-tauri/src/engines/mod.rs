@@ -2,6 +2,7 @@
 mod catalog;
 mod install;
 mod run;
+mod svgpdf;
 mod unzip;
 mod vectorize;
 
@@ -294,6 +295,26 @@ pub async fn engine_vectorize(
     let output = scratch(&app, "svg")?.join(output_name);
     blocking(move || {
         std::fs::write(&output, vectorize::to_svg(&path, &mode, optimize)?)?;
+        Ok(output)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn engine_svg_to_pdf(
+    app: AppHandle,
+    path: PathBuf,
+    output_name: String,
+) -> Result<PathBuf, Error> {
+    run::check_output_name(&output_name)?;
+    if !app.fs_scope().is_allowed(&path) {
+        return Err(Error::Failed(
+            "devkit was not given access to that file".into(),
+        ));
+    }
+    let output = scratch(&app, "pdf")?.join(output_name);
+    blocking(move || {
+        std::fs::write(&output, svgpdf::to_pdf(&path)?)?;
         Ok(output)
     })
     .await

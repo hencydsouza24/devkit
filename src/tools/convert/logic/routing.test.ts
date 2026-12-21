@@ -27,6 +27,14 @@ describe("targetsFor", () => {
   it("sends raster to svg through the vectorizer first", () => {
     expect(targetsFor("png").find((t) => t.ext === "svg")?.engines[0]).toBe("vectorizer");
   });
+  it("turns an svg into a pdf with the native renderer", () => {
+    expect(targetsFor("svg").find((t) => t.ext === "pdf")).toMatchObject({ category: "document", engines: ["svgpdf"] });
+    expect(exts("svg")).toContain("png");
+  });
+  it("only makes a pdf from an svg", () => {
+    expect(exts("png")).not.toContain("pdf");
+    expect(exts("docx")).not.toContain("pdf");
+  });
   it("offers both engines where they overlap", () => {
     expect(targetsFor("gif").find((t) => t.ext === "webp")?.engines).toEqual(["magick", "ffmpeg"]);
   });

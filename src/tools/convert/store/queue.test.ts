@@ -18,6 +18,45 @@ function gated(id: Engine["id"]) {
   return { engine, waiting };
 }
 
+describe("a zip of svgs", () => {
+  const zip = (names: string[]) => names.map((name) => ({ name, path: `/tmp/${name}` }));
+
+  it("can become a zip of pdfs, and still of pngs", () => {
+    const queue = createQueue({});
+    queue.getState().addArchive("/a/qr.zip", zip(["a.svg", "b.svg", "c.svg"]));
+    const [item] = queue.getState().items;
+    expect(item.targets.find((t) => t.ext === "pdf")?.engines).toEqual(["svgpdf"]);
+    expect(item.targets.find((t) => t.ext === "png")?.engines).toContain("magick");
+  });
+
+  it("does not offer pdf for a zip of photos", () => {
+    const queue = createQueue({});
+    queue.getState().addArchive("/a/pics.zip", zip(["a.png", "b.png"]));
+    expect(queue.getState().items[0].targets.map((t) => t.ext)).not.toContain("pdf");
+  });
+
+  it("is converted file by file into one zip", async () => {
+    const seen: string[] = [];
+    const svgpdf: Engine = {
+      id: "svgpdf",
+      convert: async (job) => {
+        seen.push(job.name);
+        return [{ name: job.name.replace(/\.svg$/, ".pdf"), bytes: new Uint8Array([37, 80, 68, 70]) }];
+      },
+    };
+    const io = { read: async (output: Output) => ("bytes" in output ? output.bytes : new Uint8Array()), sequence: async () => "" };
+    const queue = createQueue({ svgpdf }, {}, io);
+    queue.getState().addArchive("/a/qr.zip", zip(["a.svg", "b.svg"]));
+    const [item] = queue.getState().items;
+    queue.getState().setTarget(item.id, "pdf");
+    await queue.getState().convert(item.id);
+    const [done] = queue.getState().items;
+    expect(seen).toEqual(["a.svg", "b.svg"]);
+    expect(done).toMatchObject({ status: "done" });
+    expect(done.outputs).toMatchObject([{ name: "qr.zip" }]);
+  });
+});
+
 describe("queue", () => {
   it("gives a new file its category and first target", () => {
     const queue = createQueue({});

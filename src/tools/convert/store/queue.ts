@@ -4,6 +4,7 @@ import { convertArchive, type ArchiveFile, type ArchiveIo } from "../engines/arc
 import type { Engines, Output } from "../engines/engine";
 import { classifyZip, safeEntries } from "../logic/archive";
 import { extensionOf } from "../logic/naming";
+import { FORMATS } from "../logic/formats";
 import { categoryOf, targetsFor, type Category, type EngineId, type Target } from "../logic/routing";
 import { DEFAULT_SETTINGS, type Settings } from "../logic/settings";
 
@@ -62,12 +63,21 @@ export function engineFor(item: Item): EngineId | null {
   return item.engine && engines.includes(item.engine) ? item.engine : (engines[0] ?? null);
 }
 
+/** Engines that can read every file in the zip. The vectorizer is left out: it is for single raster files. */
+function enginesReadingAll(files: ArchiveFile[], engine: EngineId): Set<EngineId> {
+  const reading = files.map((file) => new Set(FORMATS.filter((f) => f.read && f.ext === extensionOf(file.name)).map((f) => f.engine)));
+  const all = [...reading[0]].filter((e) => e !== "vectorizer" && reading.every((set) => set.has(e)));
+  return new Set([engine, ...all]);
+}
+
 function archiveTargets(files: ArchiveFile[], engine: EngineId, sequence: boolean): Target[] {
-  const perFile = files.map((file) => targetsFor(extensionOf(file.name)).filter((t) => t.engines.includes(engine)));
+  const capable = enginesReadingAll(files, engine);
+  const usable = (t: Target) => t.engines.filter((e) => capable.has(e));
+  const perFile = files.map((file) => targetsFor(extensionOf(file.name)).filter((t) => usable(t).length > 0));
   const own = extensionOf(files[0].name);
   const shared = (perFile.find((_, i) => extensionOf(files[i].name) === own) ?? [])
     .filter((t) => perFile.every((targets, i) => extensionOf(files[i].name) === t.ext || targets.some((o) => o.ext === t.ext)))
-    .map((t): Target => ({ ...t, engines: [engine] }));
+    .map((t): Target => ({ ...t, engines: usable(t) }));
   if (!sequence) return shared;
   const videos = ["mp4", "webm", "mov", "mkv", "gif"].map((ext): Target => ({ ext, category: "video", engines: ["ffmpeg"] }));
   return [...videos, ...shared.filter((t) => !videos.some((v) => v.ext === t.ext))];
