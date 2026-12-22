@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "devkit"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "image",
  "regex",
